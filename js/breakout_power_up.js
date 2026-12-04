@@ -3,7 +3,7 @@
     window.Breakout = {};
   }
 
-  PowerUp = Breakout.PowerUp = function (options) {
+  const PowerUp = Breakout.PowerUp = function (options) {
     this.fixed = (options && options.degree) / 180 * Math.PI;
     options = _.extend({
       degree: Math.floor( Math.random() * 360),
