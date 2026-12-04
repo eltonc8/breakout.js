@@ -34,8 +34,7 @@
     }
 
     _extraBall() {
-      this.ballLoad();
-      setTimeout( this.ballFire.bind(this), 2000 );
+      this.scheduleExtraBall();
     }
 
     _extraLife() {
@@ -43,7 +42,7 @@
     }
 
     _extendPaddle() {
-      this.paddle.extendInitiate();
+      this.paddle.extendInitiate(this.runtimeOptions.elapsed);
     }
 
     isPowerUp = true;

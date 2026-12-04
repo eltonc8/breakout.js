@@ -45,6 +45,8 @@
       this.accumulator = 0;
       this.animationAccumulator = 0;
       this.result = null;
+      this.pendingLaunch = null;
+      this.onEnd = options.onEnd || (() => {});
       this.onFrame = this.frame.bind(this);
       this.addPowerUps();
       this.update();
@@ -66,10 +68,25 @@
       this.paddle.ball.normalizeSpeed();
       this.balls.push( this.paddle.ball );
       this.paddle.ball = null;
+      this.pendingLaunch = null;
     }
 
     ballLoad() {
-        this.paddle.ball = (new Breakout.CircularElement());
+      this.paddle.ball = new Breakout.CircularElement();
+      this.paddle.ballLaunchUpdate(this.runtimeOptions.elapsed);
+    }
+
+    scheduleExtraBall() {
+      // Repeated pickups keep the existing loaded ball and refresh its deadline.
+      if (!this.paddle.ball) this.ballLoad();
+      this.pendingLaunch = this.runtimeOptions.elapsed + 2000;
+    }
+
+    finish(won) {
+      this.result = won;
+      this.pendingLaunch = null;
+      this.runDeactivate();
+      this.onEnd(won);
     }
 
     checkCollisions() {
@@ -96,6 +113,7 @@
     }
 
     checkGameLogics() {
+      this.powerUps = this.powerUps.filter(powerUp => powerUp.y <= canvas.height + powerUp.radius);
       if (this.balls.length || this.paddle.ball) {
         var deadBalls = this.balls.filter( function (ball) {
           return ball.y > canvas.height;
@@ -135,15 +153,19 @@
     update() {
       if (this.result !== null) return;
       if (!this.bricks.length) {
-        this.result = true;
+        this.finish(true);
         return;
       }
       if (!this.checkGameLogics()) {
-        this.result = false;
+        this.finish(false);
         return;
       }
       this.runtimeOptions.elapsed += this.runtimeOptions.ms;
       this.move();
+      if (this.pendingLaunch !== null &&
+          this.runtimeOptions.elapsed + 1e-7 >= this.pendingLaunch) {
+        this.ballFire();
+      }
       // Preserve the original nominal 60 Hz power-up color animation.
       this.animationAccumulator += this.runtimeOptions.ms;
       if (this.animationAccumulator + 1e-7 >= 1000 / 60) {
@@ -175,7 +197,7 @@
 
     gameEnd(won) {
       ctx.font = "16px Arial";
-      ctx.fillStyle = new Date() / 1000 % 2 < 1 ? "#0F0" : "#F00";
+      ctx.fillStyle = won ? "#0F0" : "#F00";
       if (won) {
         ctx.fillText("YOU WON!", 260, 300);
       } else {
@@ -216,7 +238,7 @@
     }
 
     runActivate() {
-      if (this.running) return;
+      if (this.running || this.result !== null) return;
       this.running = true;
       this.lastTimestamp = null;
       this.accumulator = 0;

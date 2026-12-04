@@ -31,7 +31,7 @@ Red: gives you an extra ball. Automatically launched in two seconds!
 Green: gives you an extra life!
 
 ![Elton's Breakout.js](./img/powerup_longpaddle.gif)
-Blue: Doubles your paddle's width for two minutes!
+Blue: Gradually doubles your paddle's width, then shrinks it after 60 seconds of active game time. Repeated pickups refresh the duration.
 
 ![Elton's Breakout.js](./img/powerup_wildcard.gif)
 Wildcard: Hit the brick at the right moment to get one of the above!
@@ -59,7 +59,7 @@ Trigonometry functions are used to provide a beautiful presentation. Power-ups a
 
 ## Refresh rate and performance
 
-The physics simulation uses a fixed 180 Hz timestep. Rendering uses requestAnimationFrame and follows the display refresh rate. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate.
+The physics simulation uses a fixed 180 Hz timestep. Rendering uses requestAnimationFrame and follows the display refresh rate. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
 
 ## Organized Code
 

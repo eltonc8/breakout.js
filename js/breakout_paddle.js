@@ -16,6 +16,8 @@
       };
       super(options);
       this.thrust = 0;
+      this.baseWidth = this.width;
+      this.extendedUntil = null;
     }
 
     checkWallCollision() {
@@ -44,29 +46,22 @@
       this.ball.dy = -Math.cos(rad);
     }
 
-    extendInitiate() {
-      var schedule = setInterval( this.extendPaddle.bind(this), 50 );
-      setTimeout( function () { clearInterval(schedule); }, 3100 );
-      setTimeout( this.extendInitiateReverse.bind(this), 60 * 1000);
+    extendInitiate(elapsed) {
+      // Refresh the existing effect rather than stack overlapping timers.
+      this.extendedUntil = elapsed + 60000;
     }
 
-    extendInitiateReverse() {
-      var schedule = setInterval( this.extendPaddleReverse.bind(this), 50 );
-      setTimeout( function () { clearInterval(schedule); }, 3100 );
-      setTimeout( function () { clearInterval(schedule); }, 3100 );
-    }
-
-    extendPaddle() {
-      if (this.width <= 120) {
-        this.x -= 0.5;
-        this.width +=1;
-      }
-    }
-
-    extendPaddleReverse() {
-      if (this.width >= 60) {
-        this.x += 0.5;
-        this.width -=1;
+    updateExtension(runtimeOptions) {
+      const extended = this.extendedUntil !== null &&
+        runtimeOptions.elapsed + 1e-7 < this.extendedUntil;
+      const target = this.baseWidth * (extended ? 2 : 1);
+      const delta = target - this.width;
+      const change = Math.sign(delta) * Math.min(Math.abs(delta), runtimeOptions.ms / 50);
+      this.width += change;
+      this.x -= change / 2;
+      if (!extended && Math.abs(this.width - this.baseWidth) < 1e-7) {
+        this.width = this.baseWidth;
+        this.extendedUntil = null;
       }
     }
 
@@ -93,6 +88,7 @@
 
     move(runtimeOptions) {
       const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
+      this.updateExtension(runtimeOptions);
       this._speedUpdate(unit);
 
       this.x += this.dx * unit;
