@@ -8,71 +8,65 @@
   <link rel="stylesheet" media="all" href="css/breakout.css">
 </head>
 <body>
-<div class="title initialize">
-  Breakout!
-</div>
-<div class='content'>
-  <div class="container">
+<h1 class="title initialize">Breakout!</h1>
+<main class="content">
     <div class="canvas">
-      <canvas id="breakout" width="600" height="400"></canvas>
+      <canvas id="breakout" width="600" height="400" tabindex="0" aria-label="Breakout game. Arrow keys move the paddle; space launches the ball.">Your browser does not support canvas.</canvas>
+      <p id="game-status" class="visually-hidden" role="status"></p>
     </div>
-    <div class="container">
+    <aside class="sidebar" aria-label="Game information and controls">
       <div class="tabs">
-        <div class="labels">
-          <label class="about" for="tab1" id="label1">About</label>
-          <label class="control" for="tab2" id="label2">Controls</label>
-          <label class="powerup" for="tab3" id="label3">PowerUp</label>
+        <div class="labels" role="group" aria-label="Game information">
+          <button type="button" class="about" aria-controls="tab-content1" aria-pressed="true">About</button>
+          <button type="button" class="control" aria-controls="tab-content2" aria-pressed="false">Controls</button>
+          <button type="button" class="powerup" aria-controls="tab-content3" aria-pressed="false">PowerUp</button>
         </div>
         <div class="tab-contents">
           <div>
-            <input type="radio" checked name="tabs" id="tab1">
             <div id="tab-content1" class="tab-content about">
-              <img src="./img/flyer.png">
+              <img src="./img/flyer.png" alt="Original Breakout arcade flyer">
               <a href="https://github.com/eltonc8/breakout.js">See Code on Github</a>
               <br>Breakout is a classic arcade game first released in 1976. It was partly inspired by pong.
               <a href="https://en.wikipedia.org/wiki/Breakout_(video_game)">Wikipedia</a> background on this game.
             </div>
           </div>
           <div>
-            <input type="radio" name="tabs" id="tab2">
-            <div id="tab-content2" class="tab-content control">
+            <div id="tab-content2" class="tab-content control" hidden>
               <h3>Ball Launch</h3>
-              <img class="launch" src="./img/paddle_launch.gif">
-              Press [space] or [click] with mouse to launch ball in the direction of green dots.
+              <img class="launch" src="./img/paddle_launch.gif" alt="">
+              Press Space, tap the game, or use Launch ball to launch in the direction of the green dots.
               <h3>Movements</h3>
-              <img class="arrow" src="./glyphicons/left-arrow.png">
-              <img class="arrow" src="./glyphicons/right-arrow.png">
-              <br>Use arrow keys or mouse to direct the paddle
+              <img class="arrow" src="./glyphicons/left-arrow.png" alt="">
+              <img class="arrow" src="./glyphicons/right-arrow.png" alt="">
+              <br>Use arrow keys, move the mouse, or drag on the game to direct the paddle.
             </div>
           </div>
           <div>
-            <input type="radio" name="tabs" id="tab3">
-            <div id="tab-content3" class="tab-content powerup">
+            <div id="tab-content3" class="tab-content powerup" hidden>
               <h3>PowerUps</h3>
-              <img class="powerup" src="./img/powerup_extraball.gif">
+              <img class="powerup" src="./img/powerup_extraball.gif" alt="">
               <p>Red: gives you an extra ball. Automatically launched in two seconds!</p>
-              <img class="powerup" src="./img/powerup_extralife.gif">
+              <img class="powerup" src="./img/powerup_extralife.gif" alt="">
               <p>Green: gives you an extra life!</p>
-              <img class="powerup" src="./img/powerup_longpaddle.gif">
+              <img class="powerup" src="./img/powerup_longpaddle.gif" alt="">
               <p>Blue: Gradually doubles your paddle's width, then shrinks it after 60 seconds of active game time. Repeated pickups refresh the duration.</p>
-              <img class="powerup" src="./img/powerup_wildcard.gif">
+              <img class="powerup" src="./img/powerup_wildcard.gif" alt="">
               <p>Wildcard: ??? It gives one of the above powerups!</p>
             </div>
           </div>
         </div>
       </div>
       <div class="buttons">
-        <div class="btn new-game" data-key-code="78">New Game [N]</div>
-        <div class="btn pause-toggle" data-key-code="80">Pause [P]</div>
-        <!-- <div class="btn power-up-toggle">Include Power-Ups!</div> -->
+        <button type="button" class="btn new-game" data-key-code="78">New Game [N]</button>
+        <button type="button" class="btn pause-toggle" data-key-code="80">Pause [P]</button>
+        <button type="button" class="btn launch-ball" data-key-code="32">Launch ball [Space]</button>
         <div class="half">
-          <div class="btn speed-toggle slow-down" data-key-code="68">Slow Down! [D]</div>
-          <div class="btn speed-toggle speed-up" data-key-code="70">Faster! [F]</div>
+          <button type="button" class="btn speed-toggle slow-down" data-key-code="68">Slow Down! [D]</button>
+          <button type="button" class="btn speed-toggle speed-up" data-key-code="70">Faster! [F]</button>
         </div>
       </div>
-      </div>
-    </div>
-  </div>
+    </aside>
+  </main>
   <script src="js/breakout_utils.js"></script>
   <script src="js/breakout_circular_element.js"></script>
   <script src="js/breakout_power_up.js"></script>

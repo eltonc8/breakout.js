@@ -6,20 +6,9 @@
 
 body {
   text-align: center;
-  background-image: url(../img/background.jpg);
-  background-size: cover;
-}
-
-body:before {
-  z-index: -1;
-  content: "";
-  background-color: rgba(0, 0, 0, 0.4);
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  min-height: 1100px;
+  min-height: 100vh;
+  background: linear-gradient(rgba(0,0,0,.4), rgba(0,0,0,.4)),
+              url(../img/background.jpg) center / cover fixed;
 }
 
 canvas {
@@ -64,77 +53,63 @@ canvas {
 }
 
 .content {
-  margin-top: 60px;
-  padding-top: 40px;
-  max-width: 1800px;
-  display: inline-block;
-  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 600px) minmax(0, 280px);
+  justify-content: center;
+  align-items: start;
+  gap: 16px;
+  padding: 40px 12px 24px;
+  max-width: 920px;
+  margin: 0 auto;
 }
 
-.container {
-  float: left;
-  display: inline-block;
+.canvas, .sidebar {
+  min-width: 0;
 }
 
 /*tabs CSS*/
 
-.tabs input[type=radio] {
-  display: none;
-}
-
-[id^=tab]:checked ~ div[id^=tab-content] {
-  opacity: 1;
-  z-index: 1;
-}
-
 .tabs {
-  margin: 10px;
-  margin-top: 15px;
-  float: left;
-  width: 280px;
+  width: 100%;
 }
 
-.tabs > div {
-  display: block;
-  width: 280px;
+.labels {
+  display: flex;
 }
 
-.labels:after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-.tabs label {
-  display: inline-block;
-  border-radius: 2vh 2vh 0 0;
-  float: left;
-  padding: 10px;
-  width: 70px;
-  text-align: center;
-  color: #FFFFFF;
+.tabs .labels button {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  padding: 10px 3px;
+  color: #fff;
+  font: inherit;
   cursor: pointer;
+  text-align: center;
 }
 
-.tab-contents {
-  position: relative;
-  width: 240px;
-  height: 300px;
+.labels button[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 #fff;
 }
 
 .tab-content {
-  opacity: 0;
-  z-index: -1;
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
   padding: 15px;
-  width: 240px;
-  overflow-y: scroll;
-  border-radius: 0 0 2vh 2vh;
-  transition: opacity 1s ease-out;
+  min-height: 270px;
+  max-height: 300px;
+  overflow-y: auto;
+  border-radius: 0 0 12px 12px;
   box-shadow: 0 4px 0 #000;
+  color: #fff;
+  text-align: left;
+}
+
+.tab-content[hidden] {
+  display: none;
+}
+
+.tab-content a {
+  color: inherit;
 }
 
 .about {
@@ -149,7 +124,7 @@ canvas {
 }
 
 .control {
-  background-color: #389848;
+  background-color: #216831;
 }
 
 .control img.launch {
@@ -173,30 +148,22 @@ canvas {
 /* buttons CSS */
 
 .buttons {
-  cursor: pointer;
-  display: block;
-  float: right;
-  width: 280px;
-  margin: 10px;
-  align-content: center;
-}
-
-.buttons > * {
-  width: 270px;
-  margin: 5px 0;
-  display: inline-block;
-  border: 0;
-  float: right;
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .buttons .btn {
+  border: 0;
+  width: 100%;
+  min-height: 44px;
   cursor: pointer;
-  position:relative;
-  padding: 3% 0;
-  border-radius: 2vh;
+  position: relative;
+  padding: 8px 4px;
+  border-radius: 12px;
   font-size: 1rem;
   font-weight: bold;
-  color: #FFF;
+  color: #fff;
   box-shadow: 0 4px 0 #000;
 }
 
@@ -214,10 +181,12 @@ canvas {
 
 .new-game {
   background: #CC0;
+  color: #161600 !important;
 }
 
 .pause-toggle {
   background: #BBB;
+  color: #161616 !important;
 }
 
 .power-up-toggle {
@@ -225,14 +194,12 @@ canvas {
 }
 
 .half {
-  left: 0;
-  right: 0;
+  display: flex;
 }
 
 .buttons .half .btn {
   width: 50%;
   margin: 0;
-  float: left;
 }
 
 .buttons .half .btn:after {
@@ -246,14 +213,14 @@ canvas {
 }
 
 .buttons .btn.slow-down {
-  background: #E00;
+  background: #b40000;
   padding-right: 0;
   border-top-right-radius:    0;
   border-bottom-right-radius: 0;
 }
 
 .buttons .btn.speed-up {
-  background: #395;
+  background: #206c46;
   padding-left: 0;
   border-top-left-radius:    0;
   border-bottom-left-radius: 0;
@@ -267,8 +234,39 @@ canvas {
   box-shadow: inset 20px 0 20px -10px rgba(255, 255, 0, 1);
 }
 
-canvas { max-width: 100%; height: auto; touch-action: none; }
+canvas {
+  width: 100%;
+  max-width: 600px;
+  height: auto;
+  touch-action: none;
+}
+
+.launch-ball { background: #386888; }
+button:focus-visible, canvas:focus-visible, a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+button:disabled { cursor: default; opacity: .7; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.title { font-weight: 400; }
+.title:after { pointer-events: none; }
+
 @media (max-width: 920px) {
-  .content, .container { max-width: 100%; }
-  .container { float: none; }
+  .content { grid-template-columns: minmax(0, 600px); padding-top: 24px; }
+  .sidebar { display: flex; flex-direction: column; }
+  .buttons { order: -1; margin: 0 0 16px; }
+  .title { font-size: clamp(2rem, 8vw, 3.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title:after { transition: none; }
+  .title.initialize:after { height: 100%; background-position: top; }
 }

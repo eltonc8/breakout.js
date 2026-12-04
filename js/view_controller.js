@@ -4,18 +4,27 @@
   class View {
     constructor() {
       this.pauseButton = document.querySelector(".pause-toggle");
+      this.status = document.getElementById("game-status");
       document.querySelector(".buttons").addEventListener("click", event => {
         const button = event.target.closest("[data-key-code]");
         if (button) this.handleCode(Number(button.dataset.keyCode));
       });
       canvas.addEventListener("pointerdown", event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        canvas.focus({ preventScroll: true });
+        canvas.setPointerCapture(event.pointerId);
         this.mouseMoveHandler(event);
         this.handleCode(32);
       });
-      canvas.addEventListener("pointermove", event => this.mouseMoveHandler(event));
+      canvas.addEventListener("pointermove", event => {
+        if (event.isPrimary && (event.pointerType === "mouse" || canvas.hasPointerCapture(event.pointerId))) {
+          this.mouseMoveHandler(event);
+        }
+      });
       document.addEventListener("keydown", event => {
         const code = View.keyCodes[event.code];
-        if (!code) return;
+        if (!code || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, [contenteditable]")) return;
         event.preventDefault();
         if (event.repeat && ![37, 39].includes(code)) return;
         this.handleCode(code);
@@ -45,15 +54,24 @@
 
     mouseMoveHandler(event) {
       const rect = canvas.getBoundingClientRect();
-      if (rect.width) this.game.mouseMoveHandler((event.clientX - rect.left) * canvas.width / rect.width);
+      if (rect.width && this.game.running) {
+        const x = (event.clientX - rect.left) * canvas.width / rect.width;
+        this.game.mouseMoveHandler(Math.max(0, Math.min(canvas.width, x)));
+      }
     }
 
     newGame() {
       if (this.game) this.game.runDeactivate();
       this.game = new Breakout.Game({
-        onEnd: () => { this.pauseButton.textContent = "Game finished"; }
+        onEnd: won => {
+          this.pauseButton.textContent = "Game finished";
+          this.pauseButton.disabled = true;
+          this.status.textContent = won ? "You won!" : "Game over";
+        }
       });
+      this.pauseButton.disabled = false;
       this.pauseButton.textContent = "Pause [P]";
+      this.status.textContent = "New game";
     }
 
     pauseToggle() {
@@ -61,9 +79,11 @@
       if (this.game.running) {
         this.game.runDeactivate();
         this.pauseButton.textContent = "Resume [P]";
+        this.status.textContent = "Paused";
       } else {
         this.game.runActivate();
         this.pauseButton.textContent = "Pause [P]";
+        this.status.textContent = "Resumed";
       }
     }
   }
