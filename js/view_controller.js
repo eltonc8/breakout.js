@@ -50,11 +50,14 @@
 
     newGame() {
       if (this.game) this.game.runDeactivate();
-      this.game = new Breakout.Game({});
+      this.game = new Breakout.Game({
+        onEnd: () => { this.pauseButton.textContent = "Game finished"; }
+      });
       this.pauseButton.textContent = "Pause [P]";
     }
 
     pauseToggle() {
+      if (this.game.result !== null) return;
       if (this.game.running) {
         this.game.runDeactivate();
         this.pauseButton.textContent = "Resume [P]";
