@@ -28,13 +28,19 @@
         this.game.paddle.thrust = 0;
         this.game.paddle._mouseTarget = 0;
       });
+      document.addEventListener("visibilitychange", () => {
+        if (this.game) {
+          this.game.lastTimestamp = null;
+          this.game.accumulator = 0;
+        }
+      });
       this.newGame();
     }
 
     handleCode(code) {
       if (code === 78) this.newGame();
       else if (code === 80) this.pauseToggle();
-      else if (this.game.scheduler) this.game.keyDownCodeHandler(code);
+      else if (this.game.running) this.game.keyDownCodeHandler(code);
     }
 
     mouseMoveHandler(event) {
@@ -49,7 +55,7 @@
     }
 
     pauseToggle() {
-      if (this.game.scheduler) {
+      if (this.game.running) {
         this.game.runDeactivate();
         this.pauseButton.textContent = "Resume [P]";
       } else {
