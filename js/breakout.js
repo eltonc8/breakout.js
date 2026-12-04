@@ -34,13 +34,20 @@
       this.score = options.score;
       this.runtimeOptions = {
         ms: 1000/180,
-        render: 0,
-        renderRatio: 3,
+        elapsed: 0,
         accel: 1,
         difficulty: options.difficulty || 0.9,
       };
 
+      this.running = false;
+      this.scheduler = null;
+      this.lastTimestamp = null;
+      this.accumulator = 0;
+      this.animationAccumulator = 0;
+      this.result = null;
+      this.onFrame = this.frame.bind(this);
       this.addPowerUps();
+      this.update();
       this.runActivate();
     }
 
@@ -106,13 +113,11 @@
     }
 
     draw() {
-      this.runtimeOptions.render = (this.runtimeOptions.render + 1) % this.runtimeOptions.renderRatio;
-      if (this.runtimeOptions.render) return;
-
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       this._allObjects().forEach( function (brick) { brick.draw(); } );
 
       this.drawStats();
+      if (this.result !== null) this.gameEnd(this.result);
     }
 
     drawStats() {
@@ -126,16 +131,46 @@
       }
     }
 
-    frame() {
-      if ( !this.bricks.length ) {
-        this.gameEnd(true);
-      } else if (this.checkGameLogics()) {
-        this.move();
-        this.draw();
-        this.checkCollisions();
-      } else {
-        this.gameEnd();
+    // Advance the simulation in fixed 1/180-second increments.
+    update() {
+      if (this.result !== null) return;
+      if (!this.bricks.length) {
+        this.result = true;
+        return;
       }
+      if (!this.checkGameLogics()) {
+        this.result = false;
+        return;
+      }
+      this.runtimeOptions.elapsed += this.runtimeOptions.ms;
+      this.move();
+      // Preserve the original nominal 60 Hz power-up color animation.
+      this.animationAccumulator += this.runtimeOptions.ms;
+      if (this.animationAccumulator + 1e-7 >= 1000 / 60) {
+        this.animationAccumulator -= 1000 / 60;
+        this.bricks.forEach(brick => brick.animate());
+      }
+      this.checkCollisions();
+    }
+
+    frame(timestamp) {
+      if (!this.running) return;
+      this.scheduler = null;
+      if (this.lastTimestamp === null) {
+        this.lastTimestamp = timestamp;
+      } else {
+        // Bound catch-up to 100 ms after a stall.
+        const elapsed = Math.max(0, Math.min(100, timestamp - this.lastTimestamp));
+        this.lastTimestamp = timestamp;
+        this.accumulator += elapsed;
+        const step = this.runtimeOptions.ms;
+        while (this.accumulator + 1e-7 >= step && this.result === null) {
+          this.update();
+          this.accumulator = Math.max(0, this.accumulator - step);
+        }
+      }
+      this.draw();
+      if (this.running) this.scheduler = requestAnimationFrame(this.onFrame);
     }
 
     gameEnd(won) {
@@ -181,13 +216,19 @@
     }
 
     runActivate() {
-      if (this.scheduler) return;
-      this.scheduler = setInterval( this.frame.bind(this), this.runtimeOptions.ms);
+      if (this.running) return;
+      this.running = true;
+      this.lastTimestamp = null;
+      this.accumulator = 0;
+      this.scheduler = requestAnimationFrame(this.onFrame);
     }
 
     runDeactivate() {
-      clearInterval(this.scheduler);
+      this.running = false;
+      if (this.scheduler !== null) cancelAnimationFrame(this.scheduler);
       this.scheduler = null;
+      this.lastTimestamp = null;
+      this.accumulator = 0;
     }
 
     speedModify(val) {
