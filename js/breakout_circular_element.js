@@ -93,7 +93,7 @@
     },
 
     move: function (runtimeOptions) {
-      unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
+      const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
       this.x += this.dx * unit;
       this.y += this.dy * unit;
       this.checkWallCollision();
