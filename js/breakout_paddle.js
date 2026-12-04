@@ -35,10 +35,10 @@
       }
     }
 
-    ballLaunchUpdate() {
+    ballLaunchUpdate(elapsed) {
       this.ball.x = this.x + this.width/2;
       this.ball.y = this.y - this.ball.radius * 2;
-      var rad = new Date() * Math.PI / 2000;
+      var rad = elapsed * Math.PI / 2000;
       rad = (Math.cos(rad)) * Math.PI / 4;
       this.ball.dx = -Math.sin(rad);
       this.ball.dy = -Math.cos(rad);
@@ -99,7 +99,7 @@
       this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
 
       this.checkWallCollision();
-      if (this.ball) this.ballLaunchUpdate();
+      if (this.ball) this.ballLaunchUpdate(runtimeOptions.elapsed);
     }
 
     mouseMoveHandler(relativeX) {
