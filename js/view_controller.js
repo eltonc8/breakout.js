@@ -1,82 +1,67 @@
-!(function () {
-  if (typeof window.Breakout === "undefined") {
-    window.Breakout = {};
+(() => {
+  window.Breakout = window.Breakout || {};
+
+  class View {
+    constructor() {
+      this.pauseButton = document.querySelector(".pause-toggle");
+      document.querySelector(".buttons").addEventListener("click", event => {
+        const button = event.target.closest("[data-key-code]");
+        if (button) this.handleCode(Number(button.dataset.keyCode));
+      });
+      canvas.addEventListener("pointerdown", event => {
+        this.mouseMoveHandler(event);
+        this.handleCode(32);
+      });
+      canvas.addEventListener("pointermove", event => this.mouseMoveHandler(event));
+      document.addEventListener("keydown", event => {
+        const code = View.keyCodes[event.code];
+        if (!code) return;
+        event.preventDefault();
+        if (event.repeat && ![37, 39].includes(code)) return;
+        this.handleCode(code);
+      });
+      document.addEventListener("keyup", event => {
+        const code = View.keyCodes[event.code];
+        if (code === 37 || code === 39) this.game.keyUpCodeHandler(code);
+      });
+      window.addEventListener("blur", () => {
+        this.game.paddle.thrust = 0;
+        this.game.paddle._mouseTarget = 0;
+      });
+      this.newGame();
+    }
+
+    handleCode(code) {
+      if (code === 78) this.newGame();
+      else if (code === 80) this.pauseToggle();
+      else if (this.game.scheduler) this.game.keyDownCodeHandler(code);
+    }
+
+    mouseMoveHandler(event) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width) this.game.mouseMoveHandler((event.clientX - rect.left) * canvas.width / rect.width);
+    }
+
+    newGame() {
+      if (this.game) this.game.runDeactivate();
+      this.game = new Breakout.Game({});
+      this.pauseButton.textContent = "Pause [P]";
+    }
+
+    pauseToggle() {
+      if (this.game.scheduler) {
+        this.game.runDeactivate();
+        this.pauseButton.textContent = "Resume [P]";
+      } else {
+        this.game.runActivate();
+        this.pauseButton.textContent = "Pause [P]";
+      }
+    }
   }
 
-  Breakout.View = function () {
-    $(".buttons").delegate(".btn", "click", this.keyDownHandler.bind(this));
-    jQuery(canvas).on("mousedown", this.mouseClickHandler.bind(this));
-
-    jQuery(document).mousemove(this.mouseMoveHandler.bind(this));
-    jQuery(document).on("keydown", this.keyDownHandler.bind(this));
-    jQuery(document).on("keyup", this.keyUpHandler.bind(this));
-
-    this.newGame();
-  };
-
-  _.extend(Breakout.View.prototype, {
-    //these two key handlers exists on the top view to avoid repeated creation
-    // of new key handlers in new games.
-    keyDownHandler: function (event) {
-      var keyDownCode = event.keyCode || +event.currentTarget.getAttribute("data-key-code");
-      if ([32, 37, 39].indexOf(keyDownCode) >= 0) { //spacebar, left & right arrows
-        event.stopPropagation();
-        event.preventDefault();
-      }
-      if (keyDownCode === 78) { //N
-        this.newGame();
-      } else if (keyDownCode === 80) { //P
-        this.pauseToggle();
-      } else {
-        this.game && this.game.keyDownCodeHandler(keyDownCode);
-      }
-    },
-
-    keyUpHandler: function (event) {
-      var keyUpCode = event.keyCode;
-      this.game && this.game.keyUpCodeHandler(keyUpCode);
-    },
-
-    mouseClickHandler: function (event) {
-      event.keyCode = 32;
-      this.keyDownHandler(event);
-    },
-
-    mouseMoveHandler: function (event) {
-      if ( !this.game ) return;
-      var relativeX = event.clientX - canvas.offsetLeft;
-      var relativeY = event.clientY - canvas.offsetTop;
-      if (relativeX > 0 && relativeX < canvas.width &&
-          relativeY > 0 && relativeY < canvas.height) {
-        this.game.mouseMoveHandler(relativeX);
-      }
-    },
-
-    newGame: function () {
-      if (this.game) { this.game.runDeactivate(); }
-      this.game = new Breakout.Game({});
-      this.pauseToggle(true, true);
-    },
-
-    pauseToggle: function (event, reset) {
-      if (reset || $(".pause-toggle").html() == "Resume [P]") {
-        $(".pause-toggle").html("Pause [P]");
-        this.game.runActivate();
-      } else {
-        $(".pause-toggle").html("Resume [P]");
-        this.game.runDeactivate();
-      }
-    },
-
-    powerUpToggle: function (event) {
-      if ($(".power-up-toggle").html().match("Include Power-Ups!")) {
-        $(".power-up-toggle").html("Play simple!");
-        // TODO
-      } else {
-        $(".power-up-toggle").html("Include Power-Ups!");
-        // TODO
-      }
-    },
+  View.keyCodes = Object.freeze({
+    Space: 32, ArrowLeft: 37, ArrowRight: 39,
+    KeyD: 68, KeyF: 70, KeyN: 78, KeyP: 80
   });
-
+  Breakout.View = View;
 })();
