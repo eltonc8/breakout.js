@@ -28,7 +28,7 @@
 
     ballLaunchDraw: function () {
       this.ball.draw();
-      for (i = 2; i < 5; i++) {
+      for (let i = 2; i < 5; i++) {
         new Breakout.CircularElement({
           color: "#00" + hex(360 - 50 * i) + "00",
           radius: i,
@@ -95,7 +95,7 @@
     _dragCoefficient:        800, //m / s / s
 
     move: function (runtimeOptions) {
-      unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
+      const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
       this._speedUpdate(unit);
 
       this.x += this.dx * unit;
