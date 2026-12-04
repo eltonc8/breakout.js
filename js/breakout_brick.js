@@ -14,9 +14,8 @@
       this.powerUp = new Breakout.PowerUp(options);
     }
 
-    draw() {
+    animate() {
       if (this.powerUp) this.powerUp.powerUpEffect(this);
-      super.draw();
     }
   };
 
