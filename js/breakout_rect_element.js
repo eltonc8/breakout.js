@@ -3,22 +3,24 @@
     window.Breakout = {};
   }
 
-  var RectElement = Breakout.RectElement = function (options) {
-    options = _.extend({x: 0, y: 0, dx: 0, width: 60, height: 5, color: "#FFF",}, options);
-    this.initialize(options);
-  };
+  Breakout.RectElement = class RectElement {
+    constructor(options) {
+      options = {x: 0, y: 0, dx: 0, width: 60, height: 5, color: "#FFF",
+        ...options
+      };
+      this.initialize(options);
+    }
 
-  _.extend(RectElement.prototype, {
-    initialize: function (options) {
+    initialize(options) {
       this.x = options.x;
       this.y = options.y;
       this.dx = options.dx;
       this.height = options.height;
       this.width = options.width;
       this.color = options.color;
-    },
+    }
 
-    checkCollision: function (ball) {
+    checkCollision(ball) {
       var dx = 0, dy = 0;
 
       if      (ball.y < this.y) { dy = ball.y - this.y; }
@@ -34,21 +36,21 @@
         ball.collide(dx, dy, this.dx || 0, this.dy || (!dx && !dy && -10) || 0 );
         return true;
       }
-    },
+    }
 
-    draw: function () {
+    draw() {
       ctx.beginPath();
       ctx.rect(this.x, this.y, this.width, this.height);
       ctx.fillStyle = this.color;
       ctx.fill();
       ctx.closePath();
-    },
+    }
 
-    frame: function (options) {
+    frame(options) {
       this.draw();
       this.move( (options && options.time) || 50 );
-    },
+    }
 
-    move: function () {}
-  });
+    move() {}
+  };
 })();

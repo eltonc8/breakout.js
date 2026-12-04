@@ -3,20 +3,21 @@
     window.Breakout = {};
   }
 
-  var CircularElement = Breakout.CircularElement = function (options) {
-    options = _.extend({
-      x: canvas.width / 2,
-      y: canvas.height * 0.8,
-      dx: 141,
-      dy: 141,
-      radius: 5,
-      color: "#F00"
-    }, options);
-    this.initialize(options);
-  };
+  Breakout.CircularElement = class CircularElement {
+    constructor(options) {
+      options = {
+        x: canvas.width / 2,
+        y: canvas.height * 0.8,
+        dx: 141,
+        dy: 141,
+        radius: 5,
+        color: "#F00",
+        ...options
+      };
+      this.initialize(options);
+    }
 
-  _.extend(CircularElement.prototype, {
-    initialize: function (options) {
+    initialize(options) {
       this.x = options.x;
       this.y = options.y;
       this.dx = options.dx; //dx, dy are pixels per second
@@ -25,24 +26,24 @@
       this.radius = options.radius;
       this.accel = -0.10;
       this.speed = options.speed || 200;
-    },
+    }
 
-    draw: function () {
+    draw() {
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
       ctx.fillStyle = this.color;
       ctx.fill();
       ctx.closePath();
-    },
+    }
 
-    checkWallCollision: function () {
+    checkWallCollision() {
       if      (this.x - this.radius < 0) { this.dx = Math.abs(this.dx); }
       else if (this.x + this.radius > canvas.width) { this.dx = -Math.abs(this.dx); }
 
       if (this.y - this.radius < 0) { this.dy = Math.abs(this.dy); }
-    },
+    }
 
-    checkCollision: function (ball) {
+    checkCollision(ball) {
       if (ball === this) return;
 
       var dx = ball.x - this.x, dy = ball.y - this.y, radii = ball.radius + this.radius;
@@ -56,9 +57,9 @@
         this.collide(-dx, -dy, this.dx || 0, this.dy || (!dx && !dy && -10) || 0 );
         return true;
       }
-    },
+    }
 
-    collide: function (dx, dy, mx, my, accel) {
+    collide(dx, dy, mx, my, accel) {
       //dx, dy are difference to closest surface, vector component (normal)
       //mx, my are momentum vector components (for friction)
       // flips the direction of ball.
@@ -86,23 +87,23 @@
       }
 
       this.normalizeSpeed();
-    },
+    }
 
-    effect: function () {
+    effect() {
       return;
-    },
+    }
 
-    move: function (runtimeOptions) {
+    move(runtimeOptions) {
       const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
       this.x += this.dx * unit;
       this.y += this.dy * unit;
       this.checkWallCollision();
-    },
+    }
 
-    normalizeSpeed: function (options) {
+    normalizeSpeed(options) {
       var factor = this.speed / Math.sqrt(this.dx * this.dx + this.dy * this.dy);
       this.dx = this.dx * factor;
       this.dy = this.dy * factor;
     }
-  });
+  };
 })();
