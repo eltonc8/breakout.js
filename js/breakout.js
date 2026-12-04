@@ -46,7 +46,7 @@
     addPowerUps: function () {
       var modBrick, options;
       this.bricks = this.bricks.shuffle();
-      for (i = 0; i < this.bricks.length / 20; i++) {
+      for (let i = 0; i < this.bricks.length / 20; i++) {
         modBrick = this.bricks.pop();
         modBrick.addPowerUps({ degree: 120 * (i % 4) });
         this.bricks.unshift(modBrick);

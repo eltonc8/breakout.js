@@ -25,7 +25,7 @@
     },
   });
 
-  BrickField = Breakout.BrickField = function (options) {
+  const BrickField = Breakout.BrickField = function (options) {
     options = _.extend({
       wall_padding: 30,
       brick_padding: 5,
@@ -39,8 +39,8 @@
                     - (options.col_count - 1) * options.brick_padding;
     options.width = options.width / options.col_count;
 
-    for (c = 0; c < options.col_count; c++) {
-      for (r = 0; r < options.row_count; r++) {
+    for (let c = 0; c < options.col_count; c++) {
+      for (let r = 0; r < options.row_count; r++) {
         if (options.pattern) options.pattern(options, r, c);
         if (options.skip) continue;
         options.x = options.wall_padding + c * (options.width + options.brick_padding);

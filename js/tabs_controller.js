@@ -1,27 +1,27 @@
-!(function () {
-  if (typeof window.Breakout === "undefined") {
-    window.Breakout = {};
-  }
+(() => {
+  window.Breakout = window.Breakout || {};
+  Breakout.Tabs = class Tabs {
+    constructor() {
+      this.labels = Array.from(document.querySelectorAll(".labels label"));
+      this.index = -1;
+      for (const label of this.labels) {
+        label.addEventListener("mouseenter", () => {
+          clearTimeout(this.timer);
+          label.click();
+        });
+        label.addEventListener("click", () => {
+          if (!this.automatic) clearTimeout(this.timer);
+        });
+      }
+      this.schedule();
+    }
 
-  Breakout.Tabs = function () {
-    $(".labels").delegate("label", "mouseover", this.switchTabs.bind(this));
-    this.idx = -1;
-    this.scope = $(".labels").children();
-    this.limit = this.scope.length;
-    this.schedule();
-  },
-
-  _.extend(Breakout.Tabs.prototype, {
-    switchTabs: function (event) {
-      this.manual = true;
-      event.currentTarget.click();
-    },
-
-    schedule: function () {
-      if (this.manual) return;
-      this.idx = (this.idx + 1) % this.limit;
-      this.scope[this.idx].click();
-      setTimeout( this.schedule.bind(this), 5000);
-    },
-  });
+    schedule() {
+      this.index = (this.index + 1) % this.labels.length;
+      this.automatic = true;
+      this.labels[this.index].click();
+      this.automatic = false;
+      this.timer = setTimeout(() => this.schedule(), 5000);
+    }
+  };
 })();
