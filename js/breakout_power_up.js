@@ -3,23 +3,23 @@
     window.Breakout = {};
   }
 
-  const PowerUp = Breakout.PowerUp = function (options) {
-    this.fixed = (options && options.degree) / 180 * Math.PI;
-    options = _.extend({
-      degree: Math.floor( Math.random() * 360),
-      dx: 0,
-      dy: 100,
-      radius: 5,
-    }, options);
-    this.tick = -1;
-    this.degree = options.degree;
-    this.initialize(options);
-  };
+  Breakout.PowerUp = class PowerUp extends Breakout.CircularElement {
+    constructor(options) {
+      const fixed = (options && options.degree) / 180 * Math.PI;
+      options = {
+        degree: Math.floor( Math.random() * 360),
+        dx: 0,
+        dy: 100,
+        radius: 5,
+        ...options
+      };
+      super(options);
+      this.fixed = fixed;
+      this.tick = -1;
+      this.degree = options.degree;
+    }
 
-  Breakout.setInheritance(PowerUp, Breakout.CircularElement);
-
-  _.extend(PowerUp.prototype, {
-    effect: function () {
+    effect() {
       var value = ( this.fixed / Math.PI * 180 || this.degree || 0 ) + 60;
       value /= 120;
 
@@ -31,24 +31,24 @@
         default:
           return this._extendPaddle;
       }
-    },
+    }
 
-    _extraBall: function () {
+    _extraBall() {
       this.ballLoad();
       setTimeout( this.ballFire.bind(this), 2000 );
-    },
+    }
 
-    _extraLife: function () {
+    _extraLife() {
       this.lives += 1;
-    },
+    }
 
-    _extendPaddle: function () {
+    _extendPaddle() {
       this.paddle.extendInitiate();
-    },
+    }
 
-    isPowerUp: true,
+    isPowerUp = true;
 
-    powerUpEffect: function (brick) {
+    powerUpEffect(brick) {
       this.degree = (this.degree + 1) % 360;
       this.tick = (this.tick + 1) % 4; //computation reduction
       if (this.tick) return;
@@ -60,7 +60,7 @@
       red   = 255 / 2 * (1 + Math.cos( radian ) );
       green = 255 / 2 * (1 + Math.cos( radian + Math.PI * 4/3) );
       blue  = 255 / 2 * (1 + Math.cos( radian + Math.PI * 2/3) );
-      brick.color = this.color = "#" + hex(red) + hex(green) + hex(blue);
+      brick.color = this.color = "#" + Breakout.hex(red) + Breakout.hex(green) + Breakout.hex(blue);
     }
-  });
+  };
 })();
