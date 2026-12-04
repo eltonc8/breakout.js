@@ -1,6 +1,6 @@
 # Breakout!
 
-An implementation of the classic Breakout game, built on JavaScript, HTML5 canvas, and a locally bundled Underscore.js library.
+An implementation of the classic Breakout game, built on native JavaScript and HTML5 canvas, with no runtime dependencies.
 
 - [live demo](https://eltonc8.github.io/breakout.js)
 - [inspiration](https://en.wikipedia.org/wiki/Breakout_(video_game))
@@ -63,4 +63,4 @@ The game has been optimized for user experience. The underlying mechanics are ca
 
 ## Organized Code
 
-Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Both the bricks and paddle share collision calculations while the balls and power-up elements opportunistically share common methods and behaviors. Usage of the Underscore.js library also visually improve the visual presentation of the code, making method definition more effective with fewer words. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
+Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Both the bricks and paddle share collision calculations while the balls and power-up elements opportunistically share common methods and behaviors. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
