@@ -1,12 +1,12 @@
 * {
   padding: 0;
   margin: 0;
-  font-family: 'Open Sans';
+  font-family: 'Open Sans', system-ui, sans-serif;
 }
 
 body {
   text-align: center;
-  background-image: url(https://raw.githubusercontent.com/eltonc88/breakout.js/master/img/background.jpg);
+  background-image: url(../img/background.jpg);
   background-size: cover;
 }
 
@@ -18,7 +18,6 @@ body:before {
   top: 0;
   left: 0;
   width: 100%;
-  min-width: 980px;
   height: 100%;
   min-height: 1100px;
 }
@@ -44,7 +43,7 @@ canvas {
   height: 100%;
   width: 100%;
   z-index: 100;
-  background-image: url(https://raw.githubusercontent.com/eltonc88/breakout.js/master/img/header.jpg);
+  background-image: url(../img/header.jpg);
   background-repeat: no-repeat;
   background-size: contain;
   background-position: top;
@@ -67,7 +66,6 @@ canvas {
 .content {
   margin-top: 60px;
   padding-top: 40px;
-  min-width: 600px;
   max-width: 1800px;
   display: inline-block;
   margin: auto;
@@ -205,13 +203,13 @@ canvas {
 .buttons .btn:hover {
   position:relative;
   top: 2px;
-  box-shadow: 0 2px 0 #000,
+  box-shadow: 0 2px 0 #000;
 }
 
 .buttons .btn:active {
   position:relative;
   top: 4px;
-  box-shadow: 0 0px 0 #000,
+  box-shadow: 0 0px 0 #000;
 }
 
 .new-game {
@@ -267,4 +265,10 @@ canvas {
 
 .buttons .btn.speed-up:after {
   box-shadow: inset 20px 0 20px -10px rgba(255, 255, 0, 1);
+}
+
+canvas { max-width: 100%; height: auto; touch-action: none; }
+@media (max-width: 920px) {
+  .content, .container { max-width: 100%; }
+  .container { float: none; }
 }
