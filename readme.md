@@ -64,3 +64,7 @@ The physics simulation uses a fixed 180 Hz timestep. Rendering uses requestAnima
 ## Organized Code
 
 Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Both the bricks and paddle share collision calculations while the balls and power-up elements opportunistically share common methods and behaviors. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
+
+## Regression tests
+
+With Node.js 22 or newer, run `node --test tests/game.test.cjs` from the repository root. No package installation is required. Tests execute the same browser scripts in an isolated VM with a deterministic random seed, fake animation clock and mocked canvas. They cover engine behavior, not real browser layout, pointer events or pixel rendering.
