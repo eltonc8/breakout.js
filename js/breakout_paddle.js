@@ -25,14 +25,14 @@
            (this.dx > 0 && this.x + this.width >= canvas.width) ) { this.dx = 0; }
     }
 
-    ballLaunchDraw() {
-      this.ball.draw();
+    ballLaunchDraw(pose = this.ball) {
+      this.ball.draw(pose);
       for (let i = 2; i < 5; i++) {
         new Breakout.CircularElement({
           color: "#00" + Breakout.hex(360 - 50 * i) + "00",
           radius: i,
-          x: this.ball.x + this.ball.dx * 15 * i,
-          y: this.ball.y + this.ball.dy * 15 * i,
+          x: pose.x + pose.dx * 15 * i,
+          y: pose.y + pose.dy * 15 * i,
         }).draw();
       }
     }
@@ -65,9 +65,9 @@
       }
     }
 
-    draw() {
-      super.draw();
-      if (this.ball) this.ballLaunchDraw();
+    draw(pose = this, launchPose = this.ball) {
+      super.draw(pose);
+      if (this.ball) this.ballLaunchDraw(launchPose);
     }
 
     keyDownCodeHandler(keyCode) {

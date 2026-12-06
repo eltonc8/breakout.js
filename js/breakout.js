@@ -45,6 +45,7 @@
         difficulty: options.difficulty || 0.9,
       };
 
+      this.renderHistory = new Map();
       this.running = false;
       this.scheduler = null;
       this.lastTimestamp = null;
@@ -72,6 +73,7 @@
     ballFire() {
       if ( !this.paddle.ball ) return;
       this.paddle.ball.normalizeSpeed();
+      this.renderHistory.delete(this.paddle.ball);
       this.balls.push( this.paddle.ball );
       this.paddle.ball = null;
       this.pendingLaunch = null;
@@ -141,10 +143,63 @@
       return true;
     }
 
-    draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      this._allObjects().forEach( function (brick) { brick.draw(); } );
+    // Store only moving objects. Static bricks and removed objects do not
+    // need render history. A new object is drawn at its actual position.
+    captureRenderHistory() {
+      this.renderHistory.clear();
+      const paddle = this.paddle;
+      this.renderHistory.set(paddle, { x: paddle.x, y: paddle.y, width: paddle.width });
+      if (paddle.ball) {
+        const { x, y, dx, dy } = paddle.ball;
+        this.renderHistory.set(paddle.ball, { x, y, dx, dy });
+      }
+      for (const object of this._circularObjs()) {
+        this.renderHistory.set(object, { x: object.x, y: object.y });
+      }
+    }
 
+    // Interpolate only presentation coordinates, never the physical state.
+    interpolatedPose(object, fraction) {
+      const previous = this.renderHistory.get(object);
+      if (!previous || fraction === 1) return object;
+      if (previous.path) {
+        const time = fraction * previous.duration;
+        const path = previous.path;
+        for (let i = 1; i < path.length; i++) {
+          if (time <= path[i].time) {
+            const start = path[i - 1], end = path[i];
+            const ratio = end.time === start.time ? 1 : (time - start.time) / (end.time - start.time);
+            return { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
+          }
+        }
+        return path[path.length - 1];
+      }
+      const pose = {};
+      for (const key of Object.keys(previous)) {
+        pose[key] = previous[key] + (object[key] - previous[key]) * fraction;
+      }
+      return pose;
+    }
+
+    draw(fraction = 1) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const brick of this.bricks) brick.draw();
+
+      const paddle = this.paddle;
+      const paddlePose = this.interpolatedPose(paddle, fraction);
+      // Derive the loaded ball's position from the displayed paddle so it
+      // stays attached even when a new ball appears or the paddle grows.
+      const loadedBall = paddle.ball;
+      const launchPose = loadedBall ? {
+        ...this.interpolatedPose(loadedBall, fraction),
+        x: paddlePose.x + paddlePose.width / 2,
+        y: paddlePose.y - loadedBall.radius * 2
+      } : null;
+      paddle.draw(paddlePose, launchPose);
+
+      for (const object of this._circularObjs()) {
+        object.draw(this.interpolatedPose(object, fraction));
+      }
       this.drawStats();
       if (this.result !== null) this.gameEnd(this.result);
     }
@@ -171,6 +226,7 @@
         this.finish(false);
         return;
       }
+      this.captureRenderHistory();
       this.runtimeOptions.elapsed += this.runtimeOptions.ms;
       // Snapshot the active drops. Bricks broken this step release power-ups
       // that start falling and can be collected on the next step.
@@ -205,7 +261,11 @@
           this.accumulator = Math.max(0, this.accumulator - step);
         }
       }
-      this.draw();
+      // The accumulator is the fraction of the next physics step. Render
+      // between the two completed states, one step behind real time.
+      const fraction = this.result !== null ? 1 :
+        Math.max(0, Math.min(1, this.accumulator / this.runtimeOptions.ms));
+      this.draw(fraction);
       if (this.running) this.scheduler = requestAnimationFrame(this.onFrame);
     }
 
@@ -243,7 +303,8 @@
       for (const ball of this.balls) {
         if (this.continuousCollisions) {
           const hitBricks = Breakout.advanceBallWithCollisions(
-            ball, this.bricks, canvas.width, movementSeconds, paddleMotion);
+            ball, this.bricks, canvas.width, movementSeconds, paddleMotion,
+            this.renderHistory.get(ball));
           this.recordBrickHits(hitBricks);
         } else {
           ball.move(this.runtimeOptions);
@@ -287,6 +348,7 @@
       this.running = true;
       this.lastTimestamp = null;
       this.accumulator = 0;
+      this.renderHistory.clear();
       this.scheduler = requestAnimationFrame(this.onFrame);
     }
 
@@ -296,6 +358,8 @@
       this.scheduler = null;
       this.lastTimestamp = null;
       this.accumulator = 0;
+      this.renderHistory.clear();
+      if (this.result === null) this.draw(); // Freeze at the authoritative state when paused.
     }
 
     speedModify(val) {

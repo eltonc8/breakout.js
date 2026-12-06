@@ -38,9 +38,9 @@
       }
     }
 
-    draw() {
+    draw(pose = this) {
       ctx.beginPath();
-      ctx.rect(this.x, this.y, this.width, this.height);
+      ctx.rect(pose.x, pose.y, pose.width, this.height);
       ctx.fillStyle = this.color;
       ctx.fill();
       ctx.closePath();
