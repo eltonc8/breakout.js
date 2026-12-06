@@ -116,6 +116,100 @@
     sweepBallAgainstRectangle(ball, { left, right, top, bottom }, reportContact, paddleMotion);
   }
 
+  // The sagitta of a constant-acceleration trajectory relative to its
+  // endpoint chord is |g| * dt² / 8 at the midpoint. Subdivide until the
+  // geometric error is below this tolerance, measured in pixels.
+  const MAX_POWER_UP_CHORD_ERROR_PX = 0.005;
+
+  /**
+   * Checks whether an accelerating drop intersects the moving paddle.
+   *
+   * Uses short chords of the parabolic trajectory and the same rounded
+   * rectangle sweep used for balls. This avoids solving quartic corner
+   * equations. The result is a geometric approximation; no velocity or
+   * position is mutated and no reflection is performed.
+   *
+   * @param {!Breakout.PowerUp} powerUp Drop to check.
+   * @param {number} movementSeconds Duration on the scaled movement clock.
+   * @param {?Object} paddleMotion Linear motion of the two paddle edges.
+   * @return {boolean} Whether the sweep detects a catch.
+   */
+  Breakout.powerUpTouchesPaddle = function (
+      powerUp, movementSeconds, paddleMotion) {
+    if (!paddleMotion || movementSeconds <= 0) {
+      return false;
+    }
+
+    // Reject drops that never reach the paddle's vertical range. This
+    // cheap test avoids most chord allocations and collision searches.
+    if (!powerUpReachesPaddleHeight(powerUp, movementSeconds, paddleMotion)) {
+      return false;
+    }
+
+    // A constant-acceleration parabola deviates most from its chord at
+    // the midpoint: error = |gravity| * segmentSeconds^2 / 8.
+    const segmentCount = Math.max(1, Math.ceil(movementSeconds *
+        Math.sqrt(Math.abs(powerUp.gravity) /
+            (8 * MAX_POWER_UP_CHORD_ERROR_PX))));
+    const segmentSeconds = movementSeconds / segmentCount;
+
+    for (let segment = 0; segment < segmentCount; segment++) {
+      const elapsedSeconds = segment * segmentSeconds;
+      if (powerUpChordTouchesPaddle(
+          powerUp, paddleMotion, elapsedSeconds, segmentSeconds)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Both movement and collision detection use the same kinematic model.
+  function powerUpPositionAt(powerUp, movementSeconds) {
+    return powerUp.positionAfter(movementSeconds);
+  }
+
+  function powerUpReachesPaddleHeight(powerUp, movementSeconds, paddleMotion) {
+    const { y, dy, radius, gravity } = powerUp;
+    const endY = powerUpPositionAt(powerUp, movementSeconds).y;
+
+    // Include a turning point if the vertical velocity changes sign
+    // during the step, rather than relying on endpoints alone.
+    const apexSeconds = gravity ? -dy / gravity : -1;
+    const apexY = apexSeconds > 0 && apexSeconds < movementSeconds ?
+        powerUpPositionAt(powerUp, apexSeconds).y : y;
+    return Math.max(y, endY, apexY) + radius >= paddleMotion.top &&
+        Math.min(y, endY, apexY) - radius <= paddleMotion.bottom;
+  }
+
+  // Sweep one chord against the paddle at the corresponding time.
+  function powerUpChordTouchesPaddle(
+      powerUp, paddleMotion, elapsedSeconds, segmentSeconds) {
+    const start = powerUpPositionAt(powerUp, elapsedSeconds);
+    const end = powerUpPositionAt(powerUp, elapsedSeconds + segmentSeconds);
+    const radius = powerUp.radius;
+    const chord = {
+      ...start,
+      radius,
+      dx: (end.x - start.x) / segmentSeconds,
+      dy: (end.y - start.y) / segmentSeconds,
+    };
+    const bounds = {
+      minX: Math.min(start.x, end.x) - radius,
+      maxX: Math.max(start.x, end.x) + radius,
+      minY: Math.min(start.y, end.y) - radius,
+      maxY: Math.max(start.y, end.y) + radius,
+    };
+
+    let caught = false;
+    sweepBallAgainstPaddle(
+        chord, paddleMotion, elapsedSeconds, segmentSeconds, bounds, time => {
+          if (time >= -TIME_EPSILON && time <= segmentSeconds + TIME_EPSILON) {
+            caught = true;
+          }
+        });
+    return caught;
+  }
+
   // Compare wall, brick and paddle contacts on the same timeline. Retain
   // ties so two surfaces reached together can be resolved as one impact.
   function findEarliestImpact(ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed) {

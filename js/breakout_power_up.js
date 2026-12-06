@@ -1,65 +1,130 @@
-!(function () {
-  if (typeof window.Breakout === "undefined") {
-    window.Breakout = {};
-  }
+(() => {
+  window.Breakout = window.Breakout || {};
 
   Breakout.PowerUp = class PowerUp extends Breakout.CircularElement {
     constructor(options) {
-      const fixed = (options && options.degree) / 180 * Math.PI;
+      const fixedAngleRadians = (options && options.degree) * Math.PI / 180;
       options = {
-        degree: Math.floor( Math.random() * 360),
+        degree: Math.floor(Math.random() * 360),
         dx: 0,
-        dy: 100,
+        dy: 50, // Base downward release speed, in pixels per second.
+        gravity: 50, // Downward acceleration, in pixels per second squared.
+        initialSpeedVariation: 25,
         radius: 5,
         ...options
       };
       super(options);
-      this.fixed = fixed;
-      this.tick = -1;
+      this.fixedAngleRadians = fixedAngleRadians;
+      this.colorAnimationTick = -1;
       this.degree = options.degree;
+      this.gravity = options.gravity;
+      this.initialSpeedVariation = options.initialSpeedVariation;
     }
 
-    effect() {
-      var value = ( this.fixed / Math.PI * 180 || this.degree || 0 ) + 60;
-      value /= 120;
+    /**
+     * Randomizes the initial vertical velocity at brick release.
+     *
+     * The release difficulty determines the width of the uniform
+     * distribution, not its midpoint. The existing movement clock
+     * separately scales travel by difficulty.
+     *
+     * @param {number} difficulty Current dimensionless difficulty.
+     */
+    initializeReleaseVelocity(difficulty) {
+      const randomFraction = 2 * Math.random() - 1;
+      const velocityOffset = randomFraction *
+          this.initialSpeedVariation * difficulty;
+      this.dy += velocityOffset;
+    }
 
-      switch ( Math.floor(value % 3) ) {
+    /**
+     * Advances the drop under constant downward acceleration.
+     *
+     * Canvas y increases downward. Velocity is measured in px/s and
+     * gravity in px/s², both relative to the scaled movement clock.
+     * Using the exact kinematic equations avoids Euler integration error.
+     *
+     * @param {!Object} runtimeOptions Current simulation timing options.
+     */
+    move(runtimeOptions) {
+      const movementSeconds = Breakout.movementSecondsForStep(runtimeOptions);
+      const nextPosition = this.positionAfter(movementSeconds);
+      this.x = nextPosition.x;
+      this.y = nextPosition.y;
+      this.dy += this.gravity * movementSeconds;
+
+      this.checkWallCollision();
+    }
+
+    /**
+     * Predicts the free-flight position without changing the drop.
+     * Wall interactions are handled separately by move().
+     * @param {number} movementSeconds Duration on the movement clock.
+     * @return {{x: number, y: number}} Predicted position in pixels.
+     */
+    positionAfter(movementSeconds) {
+      return {
+        x: this.x + this.dx * movementSeconds,
+        y: this.y + this.dy * movementSeconds +
+            0.5 * this.gravity * movementSeconds ** 2,
+      };
+    }
+
+    /**
+     * Applies the currently selected effect to the game.
+     *
+     * Fixed-color drops keep their assigned effect. Wildcard drops
+     * select an effect from their current animated hue, as before.
+     *
+     * @param {!Breakout.Game} game Game receiving the effect.
+     */
+    applyEffect(game) {
+      const effectAngleDegrees =
+          this.fixedAngleRadians / Math.PI * 180 || this.degree || 0;
+      const effectIndex = Math.floor(((effectAngleDegrees + 60) / 120) % 3);
+
+      switch (effectIndex) {
         case 0:
-          return this._extraBall;
+          game.scheduleExtraBall();
+          break;
         case 1:
-          return this._extraLife;
+          game.lives += 1;
+          break;
         default:
-          return this._extendPaddle;
+          game.paddle.extendInitiate(game.runtimeOptions.elapsed);
       }
-    }
-
-    _extraBall() {
-      this.scheduleExtraBall();
-    }
-
-    _extraLife() {
-      this.lives += 1;
-    }
-
-    _extendPaddle() {
-      this.paddle.extendInitiate(this.runtimeOptions.elapsed);
     }
 
     isPowerUp = true;
 
-    powerUpEffect(brick) {
+    /**
+     * Advances the hue and updates the brick and drop colors together.
+     * Color conversion is intentionally performed only every fourth tick.
+     *
+     * @param {!Breakout.Brick} brick Brick containing this power-up.
+     */
+    updateAttachedBrickColor(brick) {
       this.degree = (this.degree + 1) % 360;
-      this.tick = (this.tick + 1) % 4; //computation reduction
-      if (this.tick) return;
+      this.colorAnimationTick = (this.colorAnimationTick + 1) % 4;
+      if (this.colorAnimationTick) {
+        return;
+      }
 
-      var red, green, blue, radian;
-      radian = this.degree / 180 * Math.PI;
-      if (this.fixed) radian = (Math.cos(radian)) * Math.PI/4 + this.fixed;
+      // Fixed-color power-ups oscillate around their assigned hue.
+      // Wildcard power-ups cycle through the complete color spectrum.
+      let hueRadians = this.degree * Math.PI / 180;
+      if (this.fixedAngleRadians) {
+        hueRadians = Math.cos(hueRadians) * Math.PI / 4 +
+            this.fixedAngleRadians;
+      }
 
-      red   = 255 / 2 * (1 + Math.cos( radian ) );
-      green = 255 / 2 * (1 + Math.cos( radian + Math.PI * 4/3) );
-      blue  = 255 / 2 * (1 + Math.cos( radian + Math.PI * 2/3) );
-      brick.color = this.color = "#" + Breakout.hex(red) + Breakout.hex(green) + Breakout.hex(blue);
+      const red = 255 / 2 * (1 + Math.cos(hueRadians));
+      const green = 255 / 2 * (1 + Math.cos(hueRadians + Math.PI * 4 / 3));
+      const blue = 255 / 2 * (1 + Math.cos(hueRadians + Math.PI * 2 / 3));
+      const color = '#' + Breakout.hex(red) + Breakout.hex(green) +
+          Breakout.hex(blue);
+      brick.color = color;
+      this.color = color;
     }
   };
 })();

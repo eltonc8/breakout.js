@@ -15,7 +15,7 @@
     }
 
     animate() {
-      if (this.powerUp) this.powerUp.powerUpEffect(this);
+      if (this.powerUp) this.powerUp.updateAttachedBrickColor(this);
     }
   };
 

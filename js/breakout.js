@@ -100,28 +100,47 @@
     recordBrickHits(bricks) {
       if (!bricks.length) return;
       for (const brick of bricks) {
-        if (brick.powerUp) this.powerUps.push(brick.powerUp);
+        if (brick.powerUp) {
+          brick.powerUp.initializeReleaseVelocity(this.runtimeOptions.difficulty);
+          this.powerUps.push(brick.powerUp);
+        }
       }
       this.score += bricks.length;
       if (this.runtimeOptions.difficulty < 2.0) this.runtimeOptions.difficulty *= 1.01;
       this.removeItemsFrom(bricks, this.bricks);
     }
 
-    // Check power-up catches at the final paddle position. The ball also
-    // uses endpoint overlap checks when the discrete solver is selected.
-    resolveEndpointOverlaps(activePowerUps) {
+    /**
+     * Resolves legacy ball overlaps, then applies collected drop effects.
+     *
+     * Preserve the existing gameplay order: ball scoring, scheduled
+     * launches and color animation precede collection effects.
+     *
+     * @param {!Array<!Breakout.PowerUp>} activePowerUps Drops at step start.
+     * @param {!Set<!Breakout.PowerUp>} caughtPowerUps Swept catches.
+     */
+    resolveCollisionsAndPowerUpEffects(activePowerUps, caughtPowerUps) {
       if (!this.continuousCollisions) {
-        for (const ball of this.balls) {
-          this.paddle.checkCollision(ball);
-          this.recordBrickHits(this.bricks.filter(brick => brick.checkCollision(ball)));
-        }
+        this.resolveDiscreteBallCollisions();
       }
 
       for (const powerUp of activePowerUps) {
-        if (this.paddle.checkCollision(powerUp)) {
-          powerUp.effect().call(this);
+        const caught = this.continuousCollisions ?
+            caughtPowerUps.has(powerUp) : this.paddle.checkCollision(powerUp);
+        if (caught) {
+          powerUp.applyEffect(this);
           this.removeItemsFrom([powerUp], this.powerUps);
         }
+      }
+    }
+
+    // Retain the old overlap-based ball solver as a comparison mode.
+    resolveDiscreteBallCollisions() {
+      for (const ball of this.balls) {
+        this.paddle.checkCollision(ball);
+        const hitBricks = this.bricks.filter(
+            brick => brick.checkCollision(ball));
+        this.recordBrickHits(hitBricks);
       }
     }
 
@@ -231,7 +250,7 @@
       // Snapshot the active drops. Bricks broken this step release power-ups
       // that start falling and can be collected on the next step.
       const activePowerUps = this.powerUps.flat(Infinity);
-      this.advanceActiveObjects(activePowerUps);
+      const caughtPowerUps = this.advanceActiveObjects(activePowerUps);
       if (this.pendingLaunch !== null &&
           this.runtimeOptions.elapsed + 1e-7 >= this.pendingLaunch) {
         this.ballFire();
@@ -242,7 +261,7 @@
         this.animationAccumulator -= 1000 / 60;
         this.bricks.forEach(brick => brick.animate());
       }
-      this.resolveEndpointOverlaps(activePowerUps);
+      this.resolveCollisionsAndPowerUpEffects(activePowerUps, caughtPowerUps);
     }
 
     frame(timestamp) {
@@ -293,18 +312,44 @@
       this.paddle.keyUpCodeHandler(keyCode);
     }
 
-    // Move the paddle and existing drops first. Then advance each ball
-    // with the same movement budget, even if a brick hit raises difficulty.
+    /**
+     * Advances active objects with a shared movement budget.
+     *
+     * Capture the paddle's motion before sweeping the drops and balls.
+     * Brick hits may raise difficulty, but that must not change the
+     * movement budget already assigned to this step.
+     *
+     * @param {!Array<!Breakout.PowerUp>} activePowerUps Drops at step start.
+     * @return {!Set<!Breakout.PowerUp>} Drops caught during this step.
+     */
     advanceActiveObjects(activePowerUps) {
       const movementSeconds = Breakout.movementSecondsForStep(this.runtimeOptions);
       const paddleMotion = this.advancePaddleAndMeasureMotion(movementSeconds);
-      for (const powerUp of activePowerUps) powerUp.move(this.runtimeOptions);
+      const caughtPowerUps = this.advancePowerUps(
+          activePowerUps, movementSeconds, paddleMotion);
+      this.advanceBalls(movementSeconds, paddleMotion);
+      return caughtPowerUps;
+    }
 
+    // A catch consumes the drop; it does not reflect or transfer momentum.
+    advancePowerUps(activePowerUps, movementSeconds, paddleMotion) {
+      const caughtPowerUps = new Set();
+      for (const powerUp of activePowerUps) {
+        if (this.continuousCollisions && Breakout.powerUpTouchesPaddle(
+            powerUp, movementSeconds, paddleMotion)) {
+          caughtPowerUps.add(powerUp);
+        }
+        powerUp.move(this.runtimeOptions);
+      }
+      return caughtPowerUps;
+    }
+
+    advanceBalls(movementSeconds, paddleMotion) {
       for (const ball of this.balls) {
         if (this.continuousCollisions) {
           const hitBricks = Breakout.advanceBallWithCollisions(
-            ball, this.bricks, canvas.width, movementSeconds, paddleMotion,
-            this.renderHistory.get(ball));
+              ball, this.bricks, canvas.width, movementSeconds, paddleMotion,
+              this.renderHistory.get(ball));
           this.recordBrickHits(hitBricks);
         } else {
           ball.move(this.runtimeOptions);

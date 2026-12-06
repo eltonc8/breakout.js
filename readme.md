@@ -24,6 +24,8 @@ An implementation of the classic Breakout game, built on native JavaScript and H
 Open `index.html` directly in a browser. No server, network access, or build step is required.
 
 ## Power-up
+
+Drops start with a downward speed of 50 px/s, plus a uniform random variation of ±25 × the difficulty at release. Gravity adds 50 px/s² in movement time. The existing difficulty and speed controls scale the movement clock. Power-up velocity is integrated analytically; the default 60 Hz physics rate does not change the free-fall trajectory.
 ![Elton's Breakout.js](./img/powerup_extraball.gif)
 Red: gives you an extra ball. Automatically launched in two seconds!
 
@@ -49,7 +51,7 @@ The mouse provides an intuitive method to control the paddle. While the game lim
 The ball intuitively responds to paddle and bricks in two ways. Empowered by thoughtful equations, the game provides an engaging environment where the user and game elements can interact in a responsive environment where minute details matter.
 
 #### Corner bounces
-During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. For the paddle, the engine sweeps against both moving edges, including during extension. Power-up catches still use the paddle overlap check.
+During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. For the paddle, the engine sweeps against both moving edges, including during extension. Power-ups accelerate downward and are swept against the moving paddle for collection. The collection sweep uses short parabolic chords with a maximum deviation of 0.005 pixels per chord. The legacy solver retains endpoint overlap checks.
 
 To compare the original overlap-based solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Breakout.Game()`.
 
