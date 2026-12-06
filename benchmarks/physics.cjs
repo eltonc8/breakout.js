@@ -8,7 +8,7 @@ const simulatedSeconds = 40;
 
 function measure(physicsHz) {
   const { B, game } = createGame({ physicsHz, difficulty: 2 });
-  game.runDeactivate();
+  game.pauseSimulation();
   const field = B.createBrickField();
   const ball = new B.CircularElement({ speed: 400 });
 

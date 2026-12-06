@@ -9,7 +9,7 @@ const CANVAS_HEIGHT = 400;
 
 // Express gameplay scenarios in elapsed time, not a hard-coded step count.
 function simulateDuration(game, milliseconds) {
-  const steps = Math.round(milliseconds / game.runtimeOptions.ms);
+  const steps = Math.round(milliseconds / game.runtimeOptions.stepDurationMs);
   for (let step = 0; step < steps; step++) game.update();
 }
 
@@ -48,7 +48,7 @@ test('launch releases one ball at the configured speed', () => {
   assert.ok(loadedBall.dy < 0, 'Ball travels upward');
 
   // Launching again without a loaded ball must not create a duplicate.
-  game.ballFire();
+  game.launchLoadedBall();
   assert.equal(game.balls.length, 1);
 });
 
@@ -96,11 +96,11 @@ test('speed controls respect supported range', () => {
 
   // Repeatedly request faster gameplay, beyond the supported maximum.
   for (let i = 0; i < 20; i++) game.keyDownCodeHandler(KEY.FASTER);
-  assert.equal(game.runtimeOptions.accel, 2); // Cap at 2x speed.
+  assert.equal(game.runtimeOptions.speedMultiplier, 2); // Cap at 2x speed.
 
   // Repeatedly slow down; the speed must not fall below the normal rate.
   for (let i = 0; i < 20; i++) game.keyDownCodeHandler(KEY.SLOWER);
-  assert.equal(game.runtimeOptions.accel, 1);
+  assert.equal(game.runtimeOptions.speedMultiplier, 1);
 });
 
 // ----- Ball movement, contact and scoring -----
@@ -306,7 +306,7 @@ test('splitting a static collision trajectory into smaller steps gives the same 
     // At difficulty 2, scoring still occurs but no longer increases
     // travel speed. That isolates timestep effects from gameplay tuning.
     const { B, game } = createGame({ difficulty: 2, physicsHz: 180 });
-    game.runtimeOptions.ms /= stepCount;
+    game.runtimeOptions.stepDurationMs /= stepCount;
     game.bricks = [
       new B.Brick({ x: 42, y: 100, width: 20, height: 10 }),
       new B.Brick({ x: 100, y: 30 })
@@ -389,7 +389,7 @@ test('an extending paddle can catch a ball with its growing edge', () => {
   const { B, game } = createGame();
   const paddle = game.paddle;
   const right = paddle.x + paddle.width;
-  paddle.extendInitiate(game.runtimeOptions.elapsed);
+  paddle.refreshPaddleExtension(game.runtimeOptions.elapsedSimulationMs);
 
   // The stationary ball initially clears the edge by 0.03 pixels.
   // Extension advances the right edge even though the center stays put.
@@ -430,7 +430,7 @@ test('losing a ball consumes a life and reloads', () => {
   const initialLives = game.lives;
 
   // Simulate a missed ball that has already passed the bottom boundary.
-  game.ballFire();
+  game.launchLoadedBall();
   game.balls[0].y = CANVAS_HEIGHT + 1;
   game.update(); // Remove the lost ball.
   game.update(); // Allow the game to prepare the next ball.
@@ -467,7 +467,7 @@ test('win and loss stop scheduler and notify once', () => {
     assert.ok(drawnText.includes(won ? 'YOU WON!' : 'GAME OVER'));
 
     // Trying to resume a finished game must not restart its animation loop.
-    game.runActivate();
+    game.resumeSimulation();
     frame(40);
     assert.equal(callbacks.size, 0);
     assert.deepEqual(results, [won]);
@@ -515,13 +515,13 @@ test('extra ball launches after two seconds of active simulation', () => {
   assert.equal(game.paddle.ball, loadedBall);
 
   // Pause for several seconds of wall-clock time. No game time should pass.
-  const elapsedBeforePause = game.runtimeOptions.elapsed;
-  game.runDeactivate();
+  const elapsedBeforePause = game.runtimeOptions.elapsedSimulationMs;
+  game.pauseSimulation();
   frame(9000);
-  near(game.runtimeOptions.elapsed, elapsedBeforePause);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsedBeforePause);
 
   // Resume and simulate the remaining second to reach the launch deadline.
-  game.runActivate();
+  game.resumeSimulation();
   advance(1000, 60, 10000);
   assert.ok(game.balls.includes(loadedBall));
   assert.equal(game.pendingLaunch, null);
@@ -532,7 +532,7 @@ test('manual launch cancels pending automatic launch', () => {
   game.scheduleExtraBall();
 
   // The player launches manually before the automatic deadline arrives.
-  game.ballFire();
+  game.launchLoadedBall();
 
   // The old deadline must not accidentally launch a different ball later.
   assert.equal(game.pendingLaunch, null);
@@ -558,13 +558,13 @@ test('blue power-up doubles paddle width, refreshes and expires', () => {
 
   // Collect another extension. It should refresh the duration, not stack
   // another width multiplier on top of the already extended paddle.
-  paddle.extendInitiate(game.runtimeOptions.elapsed);
+  paddle.refreshPaddleExtension(game.runtimeOptions.elapsedSimulationMs);
   const deadline = paddle.extendedUntil;
 
   // Stop one full step before expiration, without floating-point rounding
   // accidentally advancing across the deadline.
-  simulateDuration(game, 60000 - game.runtimeOptions.ms);
-  assert.ok(game.runtimeOptions.elapsed < deadline);
+  simulateDuration(game, 60000 - game.runtimeOptions.stepDurationMs);
+  assert.ok(game.runtimeOptions.elapsedSimulationMs < deadline);
   near(paddle.width, 2 * originalWidth);
 
   // Advance past expiration and allow the paddle to shrink to its base width.
@@ -578,7 +578,7 @@ test('physics, animation and rendering run at independent configured rates', () 
   for (const physicsHz of [60, 120, 180]) {
     for (const displayHz of [30, 60, 144]) {
       const { game, advance } = createGame({ physicsHz });
-      const initialElapsed = game.runtimeOptions.elapsed;
+      const initialElapsed = game.runtimeOptions.elapsedSimulationMs;
       let updates = 0;
       let animationTicks = 0;
       let renders = 0;
@@ -590,7 +590,7 @@ test('physics, animation and rendering run at independent configured rates', () 
       // Skip the first render, which establishes the display clock.
       // Over the following second, each system follows its own rate.
       advance(1000, displayHz);
-      near(game.runtimeOptions.elapsed - initialElapsed, 1000);
+      near(game.runtimeOptions.elapsedSimulationMs - initialElapsed, 1000);
       assert.equal(updates, physicsHz);
       assert.equal(animationTicks, 60);
       assert.equal(renders - 1, displayHz);
@@ -604,21 +604,21 @@ test('pause and resume discard inactive time; catch-up is bounded', () => {
   // Establish a running clock, then pause and simulate a long absence.
   frame(0);
   frame(100);
-  const elapsedBeforePause = game.runtimeOptions.elapsed;
-  game.runDeactivate();
+  const elapsedBeforePause = game.runtimeOptions.elapsedSimulationMs;
+  game.pauseSimulation();
   assert.equal(callbacks.size, 0, 'Pause cancels the queued frame');
 
   frame(9000);
-  near(game.runtimeOptions.elapsed, elapsedBeforePause);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsedBeforePause);
 
   // The first frame after resuming establishes a new timestamp baseline.
-  game.runActivate();
+  game.resumeSimulation();
   frame(10000);
-  near(game.runtimeOptions.elapsed, elapsedBeforePause);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsedBeforePause);
 
   // Even a ten-second stall may contribute only 100 ms of catch-up.
   frame(20000);
-  near(game.runtimeOptions.elapsed - elapsedBeforePause, 100);
+  near(game.runtimeOptions.elapsedSimulationMs - elapsedBeforePause, 100);
 });
 
 test('restarting isolates old game and leaves one scheduled loop', () => {
@@ -626,8 +626,8 @@ test('restarting isolates old game and leaves one scheduled loop', () => {
 
   // Retire a game that still has a pending power-up effect.
   game.scheduleExtraBall();
-  game.runDeactivate();
-  const oldElapsed = game.runtimeOptions.elapsed;
+  game.pauseSimulation();
+  const oldElapsed = game.runtimeOptions.elapsedSimulationMs;
 
   // Start a replacement using the same animation scheduler.
   const replacement = new B.Game();
@@ -637,14 +637,14 @@ test('restarting isolates old game and leaves one scheduled loop', () => {
   frame(20);
 
   // The retired game remains frozen and its pending launch does not leak.
-  near(game.runtimeOptions.elapsed, oldElapsed);
+  near(game.runtimeOptions.elapsedSimulationMs, oldElapsed);
   assert.equal(replacement.pendingLaunch, null);
 });
 
 test('new games and invalid rate options default to 60 Hz', () => {
   for (const options of [{}, { physicsHz: 0 }, { physicsHz: NaN }]) {
     const { game } = createGame(options);
-    near(game.runtimeOptions.ms, 1000 / 60);
+    near(game.runtimeOptions.stepDurationMs, 1000 / 60);
   }
 });
 
@@ -706,12 +706,12 @@ test('a display frame between physics updates interpolates without mutating the 
   frame(1000 / 120);
   frame(1000 / 60);
   near(ball.x, 202);
-  const elapsed = game.runtimeOptions.elapsed;
+  const elapsed = game.runtimeOptions.elapsedSimulationMs;
   frame(1000 / 40);
 
   near(drawnCircles[0][0], 201);
   near(ball.x, 202);
-  near(game.runtimeOptions.elapsed, elapsed);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsed);
 });
 
 test('interpolation follows the actual wall bounce rather than the endpoint chord', () => {
@@ -733,7 +733,7 @@ test('interpolation follows the actual wall bounce rather than the endpoint chor
 test('the displayed loaded ball stays centered on the interpolated paddle', () => {
   const { game, drawnCircles, drawnRectangles } = createGame();
   game.keyDownCodeHandler(KEY.LEFT);
-  game.paddle.extendInitiate(game.runtimeOptions.elapsed);
+  game.paddle.refreshPaddleExtension(game.runtimeOptions.elapsedSimulationMs);
   game.update();
   game.draw(0.5);
 
@@ -750,16 +750,16 @@ test('pausing and resuming do not replay stale interpolation history', () => {
   game.balls.push(ball);
   frame(0);
   frame(25);
-  game.runDeactivate();
+  game.pauseSimulation();
 
   // Pause snaps to the latest authoritative state. The resume baseline
   // must not draw the previous step again or advance game time.
   near(drawnCircles[0][0], ball.x);
-  const elapsed = game.runtimeOptions.elapsed;
-  game.runActivate();
+  const elapsed = game.runtimeOptions.elapsedSimulationMs;
+  game.resumeSimulation();
   frame(10000);
   near(drawnCircles[0][0], ball.x);
-  near(game.runtimeOptions.elapsed, elapsed);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsed);
 });
 
 test('newly released power-ups appear at their actual spawn location', () => {
@@ -890,4 +890,53 @@ test('predicting a power-up position does not mutate its physical state', () => 
   near(drop.x, 100);
   near(drop.y, 50);
   near(drop.dy, 50);
+});
+
+
+// ----- Configuration and lifecycle contracts -----
+
+test('configuration provides immutable gameplay defaults', () => {
+  const { B, game } = createGame();
+
+  // A default game and newly created drop should use the shared tuning
+  // values, while instance-specific overrides remain available.
+  const config = B.CONFIG;
+  assert.ok(Object.isFrozen(config));
+  assert.ok(Object.isFrozen(config.powerUp));
+  near(game.runtimeOptions.stepDurationMs, 1000 / config.physics.updateRateHz);
+  near(game.runtimeOptions.difficulty, config.game.initialDifficulty);
+  const drop = new B.PowerUp();
+  near(drop.gravity, config.powerUp.gravityPxPerSecondSquared);
+  near(drop.dy, config.powerUp.initialDownwardSpeedPxPerSecond);
+});
+
+test('resetting the display clock discards stale time without advancing physics', () => {
+  const { game, frame } = createGame();
+  frame(0);
+  frame(25);
+  const elapsedBeforeReset = game.runtimeOptions.elapsedSimulationMs;
+  game.resetSimulationClock();
+
+  // A visibility transition must not replay interpolation or simulate
+  // the time spent away from the page.
+  assert.equal(game.renderHistory.size, 0);
+  assert.equal(game.accumulator, 0);
+  frame(10000);
+  near(game.runtimeOptions.elapsedSimulationMs, elapsedBeforeReset);
+});
+
+test('releasing player controls clears input without teleporting the paddle', () => {
+  const { game } = createGame();
+  game.keyDownCodeHandler(KEY.RIGHT);
+  game.mouseMoveHandler(500);
+  const initialX = game.paddle.x;
+  const initialVelocity = game.paddle.dx;
+
+  game.releasePlayerControls();
+
+  // Releasing controls clears intent, not the paddle's existing momentum.
+  assert.equal(game.paddle.thrust, 0);
+  assert.equal(game.paddle._mouseTarget, 0);
+  near(game.paddle.x, initialX);
+  near(game.paddle.dx, initialVelocity);
 });

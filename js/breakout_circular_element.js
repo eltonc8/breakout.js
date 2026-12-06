@@ -25,7 +25,7 @@
       this.color = options.color;
       this.radius = options.radius;
       this.accel = -0.10;
-      this.speed = options.speed || 200;
+      this.speed = options.speed || Breakout.CONFIG.ball.speedPxPerSecond;
     }
 
     draw(pose = this) {
@@ -82,8 +82,8 @@
 
       // 5] this imparts momentum. "friction"
       if (mx || my) {
-        this.dx += mx * 0.2;
-        this.dy += my * 0.2;
+        this.dx += mx * Breakout.CONFIG.ball.paddleMomentumTransfer;
+        this.dy += my * Breakout.CONFIG.ball.paddleMomentumTransfer;
       }
 
       this.normalizeSpeed();
