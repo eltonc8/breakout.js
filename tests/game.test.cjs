@@ -7,6 +7,12 @@ const KEY = { LEFT: 37, RIGHT: 39, SPACE: 32, SLOWER: 68, FASTER: 70 };
 const CANVAS_WIDTH = 600;
 const CANVAS_HEIGHT = 400;
 
+// Express gameplay scenarios in elapsed time, not a hard-coded step count.
+function simulateDuration(game, milliseconds) {
+  const steps = Math.round(milliseconds / game.runtimeOptions.ms);
+  for (let step = 0; step < steps; step++) game.update();
+}
+
 // Allow for floating-point rounding without requiring identical trajectories
 // from future implementations of the physics engine.
 function near(actual, expected, tolerance = 1e-6) {
@@ -53,11 +59,11 @@ test('keyboard paddle movement and boundary constraints', () => {
   // Hold the right arrow briefly. The paddle should start moving right,
   // without requiring a particular acceleration curve or final position.
   game.keyDownCodeHandler(KEY.RIGHT);
-  for (let i = 0; i < 60; i++) game.update(); // About 1/3 second at 180 Hz.
+  simulateDuration(game, 1000 / 3);
   assert.ok(game.paddle.x > initialX, 'Paddle moves right');
 
   // Continue holding right until the paddle reaches the edge of the board.
-  for (let i = 0; i < 360; i++) game.update(); // Two more simulation seconds.
+  simulateDuration(game, 2000);
   assert.ok(game.paddle.x + game.paddle.width <= CANVAS_WIDTH,
     'The entire paddle stays inside the right boundary');
 
@@ -67,7 +73,7 @@ test('keyboard paddle movement and boundary constraints', () => {
   // Reverse direction and allow enough time to cross the starting position.
   // The left boundary must constrain movement just as the right boundary did.
   game.keyDownCodeHandler(KEY.LEFT);
-  for (let i = 0; i < 360; i++) game.update();
+  simulateDuration(game, 2000);
   assert.ok(game.paddle.x >= 0, 'Paddle stays inside the left boundary');
   assert.ok(game.paddle.x < initialX, 'Paddle has moved left of its starting position');
 });
@@ -78,7 +84,7 @@ test('mouse target moves paddle toward pointer', () => {
 
   // Move the pointer to the left of the paddle and let the game respond.
   game.mouseMoveHandler(100);
-  for (let i = 0; i < 90; i++) game.update(); // Half a simulation second.
+  simulateDuration(game, 500);
 
   // The paddle should approach the target without leaving the playing area.
   assert.ok(game.paddle.x < initialX);
@@ -146,7 +152,7 @@ test('brick hit reflects ball, removes brick and increments score', () => {
 });
 
 test('wall contact reflects at the boundary and uses the rest of the step', () => {
-  const { B, game } = createGame();
+  const { B, game } = createGame({ physicsHz: 180 });
   const ball = new B.CircularElement({ x: 7, y: 200, dx: -1000, dy: 0 });
   game.balls.push(ball);
 
@@ -160,7 +166,7 @@ test('wall contact reflects at the boundary and uses the rest of the step', () =
 });
 
 test('simultaneous wall contacts reflect both velocity components', () => {
-  const { B, game } = createGame();
+  const { B, game } = createGame({ physicsHz: 180 });
   const ball = new B.CircularElement({ x: 7, y: 9, dx: -1000, dy: -2000 });
   game.balls.push(ball);
 
@@ -176,7 +182,7 @@ test('simultaneous wall contacts reflect both velocity components', () => {
 
 test('a fast ball hits a brick even when both step endpoints are clear', () => {
   for (const continuousCollisions of [true, false]) {
-    const { B, game } = createGame({ continuousCollisions });
+    const { B, game } = createGame({ continuousCollisions, physicsHz: 180 });
     const brick = new B.Brick({ x: 250, y: 100, width: 40, height: 10 });
     game.bricks = [brick, new B.Brick({ x: 30, y: 30 })];
     const ball = new B.CircularElement({ x: 270, y: 120, dx: 0, dy: -6000 });
@@ -194,7 +200,7 @@ test('a fast ball hits a brick even when both step endpoints are clear', () => {
 });
 
 test('a glancing brick hit reflects around the rounded corner normal', () => {
-  const { B, game } = createGame();
+  const { B, game } = createGame({ physicsHz: 180 });
   game.bricks = [new B.Brick({ x: 250, y: 100, width: 40, height: 10 })];
   const ball = new B.CircularElement({ x: 244, y: 96, dx: 1000, dy: 0 });
   game.balls.push(ball);
@@ -221,7 +227,7 @@ test('a corner near miss and an exact tangent leave the brick intact', () => {
   ];
 
   for (const { endX, endY, ...trajectory } of scenarios) {
-    const { B, game } = createGame();
+    const { B, game } = createGame({ physicsHz: 180 });
     game.bricks = [new B.Brick({ x: 250, y: 100, width: 40, height: 10 })];
     const ball = new B.CircularElement(trajectory);
     game.balls.push(ball);
@@ -236,7 +242,7 @@ test('a corner near miss and an exact tangent leave the brick intact', () => {
 });
 
 test('wall and brick impacts are resolved in order within one step', () => {
-  const { B, game } = createGame();
+  const { B, game } = createGame({ physicsHz: 180 });
   const brick = new B.Brick({ x: 25, y: 100, width: 20, height: 10 });
   brick.addPowerUps({ degree: 120 });
   game.bricks = [brick, new B.Brick({ x: 100, y: 30 })];
@@ -259,7 +265,7 @@ test('wall and brick impacts are resolved in order within one step', () => {
 });
 
 test('a brick shared by two trajectories is removed and scored once', () => {
-  const { B, game } = createGame();
+  const { B, game } = createGame({ physicsHz: 180 });
   const brick = new B.Brick({ x: 250, y: 100, width: 40, height: 10 });
   brick.addPowerUps({ degree: 120 });
   game.bricks = [brick, new B.Brick({ x: 30, y: 30 })];
@@ -299,7 +305,7 @@ test('splitting a static collision trajectory into smaller steps gives the same 
   function simulate(stepCount) {
     // At difficulty 2, scoring still occurs but no longer increases
     // travel speed. That isolates timestep effects from gameplay tuning.
-    const { B, game } = createGame({ difficulty: 2 });
+    const { B, game } = createGame({ difficulty: 2, physicsHz: 180 });
     game.runtimeOptions.ms /= stepCount;
     game.bricks = [
       new B.Brick({ x: 42, y: 100, width: 20, height: 10 }),
@@ -547,22 +553,22 @@ test('blue power-up doubles paddle width, refreshes and expires', () => {
   game.update();
   assert.ok(paddle.extendedUntil !== null);
 
-  for (let i = 0; i < 600; i++) game.update(); // About 3.3 seconds.
+  simulateDuration(game, 10000 / 3);
   near(paddle.width, 2 * originalWidth);
 
   // Collect another extension. It should refresh the duration, not stack
   // another width multiplier on top of the already extended paddle.
   paddle.extendInitiate(game.runtimeOptions.elapsed);
   const deadline = paddle.extendedUntil;
-  const maxSteps = Math.ceil(60000 / game.runtimeOptions.ms) + 1;
-  for (let i = 0; i < maxSteps && game.runtimeOptions.elapsed < deadline - 10; i++) {
-    game.update();
-  }
-  assert.ok(game.runtimeOptions.elapsed >= deadline - 10, 'Simulation reaches expiration');
+
+  // Stop one full step before expiration, without floating-point rounding
+  // accidentally advancing across the deadline.
+  simulateDuration(game, 60000 - game.runtimeOptions.ms);
+  assert.ok(game.runtimeOptions.elapsed < deadline);
   near(paddle.width, 2 * originalWidth);
 
   // Advance past expiration and allow the paddle to shrink to its base width.
-  for (let i = 0; i < 600; i++) game.update();
+  simulateDuration(game, 10000 / 3);
   near(paddle.width, originalWidth);
 });
 
@@ -633,4 +639,54 @@ test('restarting isolates old game and leaves one scheduled loop', () => {
   // The retired game remains frozen and its pending launch does not leak.
   near(game.runtimeOptions.elapsed, oldElapsed);
   assert.equal(replacement.pendingLaunch, null);
+});
+
+test('new games and invalid rate options default to 60 Hz', () => {
+  for (const options of [{}, { physicsHz: 0 }, { physicsHz: NaN }]) {
+    const { game } = createGame(options);
+    near(game.runtimeOptions.ms, 1000 / 60);
+  }
+});
+
+test('60 Hz preserves keyboard acceleration and mouse braking at 180 Hz', () => {
+  const low = createGame({ physicsHz: 60 }).game;
+  const high = createGame({ physicsHz: 180 }).game;
+
+  // Exercise the same control sequence over identical durations. Local
+  // integration substeps should preserve the old controller's response.
+  for (const game of [low, high]) {
+    game.keyDownCodeHandler(KEY.LEFT);
+    simulateDuration(game, 200);
+    game.keyUpCodeHandler(KEY.LEFT);
+    simulateDuration(game, 100);
+    game.mouseMoveHandler(400);
+    simulateDuration(game, 400);
+  }
+  near(low.paddle.x, high.paddle.x);
+  near(low.paddle.dx, high.paddle.dx);
+});
+
+test('60 Hz preserves the swept wall and brick trajectory over equal game time', () => {
+  function simulate(physicsHz) {
+    const { B, game } = createGame({ physicsHz, difficulty: 2 });
+    game.bricks = [
+      new B.Brick({ x: 42, y: 100, width: 20, height: 10 }),
+      new B.Brick({ x: 100, y: 30 })
+    ];
+    const ball = new B.CircularElement({ x: 15, y: 105, dx: -8100, dy: 0 });
+    game.balls.push(ball);
+    simulateDuration(game, 1000 / 60);
+    return { ball, score: game.score };
+  }
+
+  // Compare one long sweep against three short sweeps at fixed difficulty,
+  // isolating collision accuracy from the difficulty increase after a hit.
+  const low = simulate(60);
+  const high = simulate(180);
+  assert.equal(low.score, 1);
+  assert.equal(high.score, low.score);
+  near(low.ball.x, high.ball.x);
+  near(low.ball.y, high.ball.y);
+  near(low.ball.dx, high.ball.dx);
+  near(low.ball.dy, high.ball.dy);
 });

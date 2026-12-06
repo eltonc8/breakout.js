@@ -89,13 +89,23 @@
     move(runtimeOptions) {
       const movementSeconds = Breakout.movementSecondsForStep(runtimeOptions);
       this.updateExtension(runtimeOptions);
-      this._speedUpdate(movementSeconds);
-
-      this.x += this.dx * movementSeconds;
-      this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
-
-      this.checkWallCollision();
+      this.integratePaddleMotion(runtimeOptions, movementSeconds);
       if (this.ball) this.ballLaunchUpdate(runtimeOptions.elapsed);
+    }
+
+    // Keep the original small integration steps for the position-dependent
+    // mouse braking controller. Only paddle motion is subdivided; the more
+    // expensive swept ball collision search runs once per physics step.
+    integratePaddleMotion(runtimeOptions, movementSeconds) {
+      const substeps = Math.max(1, Math.ceil(runtimeOptions.ms * 180 / 1000 - 1e-9));
+      const secondsPerSubstep = movementSeconds / substeps;
+
+      for (let step = 0; step < substeps; step++) {
+        this._speedUpdate(secondsPerSubstep);
+        this.x += this.dx * secondsPerSubstep;
+        this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
+        this.checkWallCollision();
+      }
     }
 
     mouseMoveHandler(relativeX) {

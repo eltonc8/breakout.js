@@ -20,7 +20,7 @@
         score: 0,
         level: 1,
         continuousCollisions: true,
-        physicsHz: 180,
+        physicsHz: 60,
         ...options
       };
 
@@ -37,7 +37,7 @@
       this.continuousCollisions = options.continuousCollisions;
       const physicsHz = Number.isFinite(options.physicsHz) &&
         options.physicsHz >= 10 && options.physicsHz <= 1000
-        ? options.physicsHz : 180;
+        ? options.physicsHz : 60;
       this.runtimeOptions = {
         ms: 1000 / physicsHz,
         elapsed: 0,

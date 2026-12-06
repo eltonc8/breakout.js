@@ -15,7 +15,7 @@ An implementation of the classic Breakout game, built on native JavaScript and H
   * Mouse control
 * Paddle can impart momentum onto the ball based on the speed of the paddle.
 * Ball-object collisions are calculated with vector algebra, resulting in realistic reflections at the corners.
-* Game mechanics use a fixed 180 Hz simulation timestep, independent of display refresh rate.
+* Game mechanics use a fixed 60 Hz simulation timestep, independent of display refresh rate.
 * Underlying code is beautifully organized into subclasses and reused, providing DRY and effective code.
 * Power-ups add to the game experience.
 
@@ -61,7 +61,7 @@ Trigonometry functions are used to provide a beautiful presentation. Power-ups a
 
 ## Refresh rate and performance
 
-The physics simulation defaults to a fixed 180 Hz timestep. Rendering uses `requestAnimationFrame` and follows the display refresh rate. For a developer-created game, pass `{ physicsHz: 120 }` or `{ physicsHz: 60 }` to `new Breakout.Game()` to compare lower simulation rates. Rendering draws the latest physics state. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
+The physics simulation defaults to a fixed 60 Hz timestep. Rendering uses `requestAnimationFrame` and follows the display refresh rate. For a developer-created game, pass `{ physicsHz: 120 }` or `{ physicsHz: 180 }` to `new Breakout.Game()` to compare higher simulation rates. Rendering draws the latest physics state. The paddle acceleration and mouse braking controller retains small local integration substeps no longer than 1/180 second of simulation time, while ball collision searches run at the configured physics rate. Paddle collision sweeps approximate motion between step endpoints. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
 
 ## Organized Code
 
