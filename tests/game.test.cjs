@@ -145,6 +145,185 @@ test('brick hit reflects ball, removes brick and increments score', () => {
   assert.ok(game.runtimeOptions.difficulty > 0.9, 'Difficulty increases after a hit');
 });
 
+test('wall contact reflects at the boundary and uses the rest of the step', () => {
+  const { B, game } = createGame();
+  const ball = new B.CircularElement({ x: 7, y: 200, dx: -1000, dy: 0 });
+  game.balls.push(ball);
+
+  // The step covers five pixels. It takes two to reach the left wall,
+  // leaving three pixels of travel after the bounce.
+  game.update();
+
+  near(ball.x, 8);
+  near(ball.y, 200);
+  near(ball.dx, 1000);
+});
+
+test('simultaneous wall contacts reflect both velocity components', () => {
+  const { B, game } = createGame();
+  const ball = new B.CircularElement({ x: 7, y: 9, dx: -1000, dy: -2000 });
+  game.balls.push(ball);
+
+  // Both walls are reached two milliseconds into the step. The
+  // vertical component is twice as fast and should stay that way.
+  game.update();
+
+  near(ball.dx, 1000);
+  near(ball.dy, 2000);
+  near(ball.x, 8);
+  near(ball.y, 11);
+});
+
+test('a fast ball hits a brick even when both step endpoints are clear', () => {
+  for (const continuousCollisions of [true, false]) {
+    const { B, game } = createGame({ continuousCollisions });
+    const brick = new B.Brick({ x: 250, y: 100, width: 40, height: 10 });
+    game.bricks = [brick, new B.Brick({ x: 30, y: 30 })];
+    const ball = new B.CircularElement({ x: 270, y: 120, dx: 0, dy: -6000 });
+    game.balls.push(ball);
+
+    // The original step travels 30 pixels and ends at y=90, past the
+    // brick. The swept path first contacts its underside at y=115.
+    game.update();
+
+    assert.equal(game.score, continuousCollisions ? 1 : 0);
+    assert.equal(game.bricks.includes(brick), !continuousCollisions);
+    near(ball.y, continuousCollisions ? 140 : 90);
+    near(ball.dy, continuousCollisions ? 6000 : -6000);
+  }
+});
+
+test('a glancing brick hit reflects around the rounded corner normal', () => {
+  const { B, game } = createGame();
+  game.bricks = [new B.Brick({ x: 250, y: 100, width: 40, height: 10 })];
+  const ball = new B.CircularElement({ x: 244, y: 96, dx: 1000, dy: 0 });
+  game.balls.push(ball);
+
+  // The center first reaches (247, 96), three pixels left and four
+  // pixels above the corner. Its unit normal there is (-0.6, -0.8).
+  game.update();
+
+  assert.equal(game.score, 1);
+  near(ball.dx, 280);
+  near(ball.dy, -960);
+  near(Math.hypot(ball.dx, ball.dy), 1000);
+  near(ball.x, 247.56);
+  near(ball.y, 94.08);
+});
+
+test('a corner near miss and an exact tangent leave the brick intact', () => {
+  const scenarios = [
+    // This diagonal enters the radius-expanded box but stays more than
+    // five pixels from the corner itself.
+    { x: 244, y: 98, dx: 1000, dy: -1000, endX: 249, endY: 93 },
+    // This ball grazes the top of the brick without heading into it.
+    { x: 244, y: 95, dx: 2000, dy: 0, endX: 254, endY: 95 }
+  ];
+
+  for (const { endX, endY, ...trajectory } of scenarios) {
+    const { B, game } = createGame();
+    game.bricks = [new B.Brick({ x: 250, y: 100, width: 40, height: 10 })];
+    const ball = new B.CircularElement(trajectory);
+    game.balls.push(ball);
+    game.update();
+
+    assert.equal(game.score, 0);
+    near(ball.x, endX);
+    near(ball.y, endY);
+    near(ball.dx, trajectory.dx);
+    near(ball.dy, trajectory.dy);
+  }
+});
+
+test('wall and brick impacts are resolved in order within one step', () => {
+  const { B, game } = createGame();
+  const brick = new B.Brick({ x: 25, y: 100, width: 20, height: 10 });
+  brick.addPowerUps({ degree: 120 });
+  game.bricks = [brick, new B.Brick({ x: 100, y: 30 })];
+  const ball = new B.CircularElement({ x: 15, y: 105, dx: -10000, dy: 0 });
+  game.balls.push(ball);
+
+  // The 50-pixel path goes left to x=5, right to the brick at x=20,
+  // back to x=5 and then ten pixels right. Each bounce uses only the
+  // portion of the step needed to reach that contact.
+  game.update();
+
+  near(ball.x, 15);
+  near(ball.dx, 10000);
+  assert.equal(game.score, 1);
+  assert.equal(game.bricks.includes(brick), false);
+  assert.equal(game.powerUps.length, 1);
+  near(game.powerUps[0].y, 105); // The new drop starts at the brick.
+  game.update();
+  assert.ok(game.powerUps[0].y > 105, 'The drop starts moving on the next step');
+});
+
+test('a brick shared by two trajectories is removed and scored once', () => {
+  const { B, game } = createGame();
+  const brick = new B.Brick({ x: 250, y: 100, width: 40, height: 10 });
+  brick.addPowerUps({ degree: 120 });
+  game.bricks = [brick, new B.Brick({ x: 30, y: 30 })];
+  const first = new B.CircularElement({ x: 265, y: 120, dx: 0, dy: -6000 });
+  const second = new B.CircularElement({ x: 275, y: 130, dx: 0, dy: -6000 });
+  game.balls.push(first, second);
+
+  // Both paths pass through the original brick location. Only the
+  // first ball processed should meet a solid brick there.
+  game.update();
+
+  assert.equal(game.score, 1);
+  assert.equal(game.powerUps.length, 1);
+  near(first.dy, 6000);
+  near(second.dy, -6000);
+  near(second.y, 100);
+});
+
+test('initial brick overlap recovers a finite position even at zero speed', () => {
+  const { B, game } = createGame();
+  game.bricks = [new B.Brick({ x: 250, y: 100, width: 40, height: 10 })];
+  const ball = new B.CircularElement({ x: 270, y: 108, dx: 0, dy: 0 });
+  game.balls.push(ball);
+
+  // The ball begins inside the rectangle, so the nearest point on the
+  // rectangle gives a zero vector. The nearest exit is its bottom face.
+  game.update();
+
+  assert.equal(game.score, 1);
+  near(ball.x, 270);
+  near(ball.y, 115);
+  near(ball.dx, 0);
+  near(ball.dy, 0);
+});
+
+test('splitting a static collision trajectory into smaller steps gives the same result', () => {
+  function simulate(stepCount) {
+    // At difficulty 2, scoring still occurs but no longer increases
+    // travel speed. That isolates timestep effects from gameplay tuning.
+    const { B, game } = createGame({ difficulty: 2 });
+    game.runtimeOptions.ms /= stepCount;
+    game.bricks = [
+      new B.Brick({ x: 42, y: 100, width: 20, height: 10 }),
+      new B.Brick({ x: 100, y: 30 })
+    ];
+    const ball = new B.CircularElement({ x: 15, y: 105, dx: -8100, dy: 0 });
+    game.balls.push(ball);
+
+    for (let i = 0; i < stepCount; i++) game.update();
+    return { ball, score: game.score };
+  }
+
+  // Both routes bounce from the wall and brick, with different amounts
+  // of travel remaining after each impact.
+  const full = simulate(1);
+  const split = simulate(4);
+  assert.equal(full.score, 1);
+  assert.equal(split.score, full.score);
+  near(split.ball.x, full.ball.x);
+  near(split.ball.y, full.ball.y);
+  near(split.ball.dx, full.ball.dx);
+  near(split.ball.dy, full.ball.dy);
+});
+
 test('paddle reflects a descending ball upward', () => {
   const { B, game } = createGame();
   const paddle = game.paddle;
