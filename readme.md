@@ -49,7 +49,9 @@ The mouse provides an intuitive method to control the paddle. While the game lim
 The ball intuitively responds to paddle and bricks in two ways. Empowered by thoughtful equations, the game provides an engaging environment where the user and game elements can interact in a responsive environment where minute details matter.
 
 #### Corner bounces
-Ball bounces at the corners provide an interesting and at-times challenging experience. The physics-engine provides realistic experience by calculating the normal at which a ball strikes a corner or a surface. Fitting usage of vector and dot product allow the game to model real-life physics.
+During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. The paddle still uses an overlap check at the end of the step.
+
+To compare the original wall and brick solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Breakout.Game()`.
 
 #### Paddle momentum
 The game empower the user to finely tune the movement of the ball in a realistic manner by calculating an interaction between the ball and the momentum of the paddle. This allows the user to enjoy a challenging, yet intuitive and rich experience of controlling the moveable elements of the game.
@@ -63,7 +65,7 @@ The physics simulation uses a fixed 180 Hz timestep. Rendering uses requestAnima
 
 ## Organized Code
 
-Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Both the bricks and paddle share collision calculations while the balls and power-up elements opportunistically share common methods and behaviors. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
+Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Bricks and paddles share rectangle behavior, and balls and power-ups share circular element behavior. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
 
 ## Regression tests
 

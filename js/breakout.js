@@ -19,6 +19,7 @@
         powerUps: [],
         score: 0,
         level: 1,
+        continuousCollisions: true,
         ...options
       };
 
@@ -32,6 +33,7 @@
       this.balls = options.balls;
       this.powerUps = options.powerUps;
       this.score = options.score;
+      this.continuousCollisions = options.continuousCollisions;
       this.runtimeOptions = {
         ms: 1000/180,
         elapsed: 0,
@@ -89,27 +91,30 @@
       this.onEnd(won);
     }
 
-    checkCollisions() {
-      this._circularObjs().forEach( function (ball) {
-        if ( this.paddle.checkCollision(ball) && ball.isPowerUp ) {
-          ball.effect().call(this);
-          this.removeItemsFrom( [ball], this.powerUps );
-          return;
-        }
-        if (ball.isPowerUp) return;
+    recordBrickHits(bricks) {
+      if (!bricks.length) return;
+      for (const brick of bricks) {
+        if (brick.powerUp) this.powerUps.push(brick.powerUp);
+      }
+      this.score += bricks.length;
+      if (this.runtimeOptions.difficulty < 2.0) this.runtimeOptions.difficulty *= 1.01;
+      this.removeItemsFrom(bricks, this.bricks);
+    }
 
-        var brokenBricks = this.bricks.filter( function (brick) {
-          if (brick.checkCollision(ball)) {
-            if (brick.powerUp) this.powerUps.push(brick.powerUp);
-            return true;
-          }
-        }.bind(this));
-        if (brokenBricks.length) {
-          this.score += brokenBricks.length;
-          if (this.runtimeOptions.difficulty < 2.0) this.runtimeOptions.difficulty *= 1.01;
-          this.removeItemsFrom(brokenBricks, this.bricks);
+    checkCollisions(activePowerUps = this.powerUps.flat(Infinity)) {
+      for (const ball of this.balls) {
+        this.paddle.checkCollision(ball);
+        if (!this.continuousCollisions) {
+          this.recordBrickHits(this.bricks.filter(brick => brick.checkCollision(ball)));
         }
-      }.bind(this));
+      }
+
+      for (const powerUp of activePowerUps) {
+        if (this.paddle.checkCollision(powerUp)) {
+          powerUp.effect().call(this);
+          this.removeItemsFrom([powerUp], this.powerUps);
+        }
+      }
     }
 
     checkGameLogics() {
@@ -161,7 +166,10 @@
         return;
       }
       this.runtimeOptions.elapsed += this.runtimeOptions.ms;
-      this.move();
+      // Snapshot the active drops. Bricks broken this step release power-ups
+      // that start falling and can be collected on the next step.
+      const activePowerUps = this.powerUps.flat(Infinity);
+      this.move(activePowerUps);
       if (this.pendingLaunch !== null &&
           this.runtimeOptions.elapsed + 1e-7 >= this.pendingLaunch) {
         this.ballFire();
@@ -172,7 +180,7 @@
         this.animationAccumulator -= 1000 / 60;
         this.bricks.forEach(brick => brick.animate());
       }
-      this.checkCollisions();
+      this.checkCollisions(activePowerUps);
     }
 
     frame(timestamp) {
@@ -219,11 +227,20 @@
       this.paddle.keyUpCodeHandler(keyCode);
     }
 
-    move() {
-      var runtimeOptions = this.runtimeOptions;
-      this._allObjects().forEach( function (obj) {
-        obj.move(runtimeOptions);
-      });
+    move(activePowerUps = this.powerUps.flat(Infinity)) {
+      const { ms, accel, difficulty } = this.runtimeOptions;
+      const seconds = ms * accel * difficulty / 1000;
+      this.paddle.move(this.runtimeOptions);
+      for (const powerUp of activePowerUps) powerUp.move(this.runtimeOptions);
+
+      for (const ball of this.balls) {
+        if (this.continuousCollisions) {
+          const hits = Breakout.advanceBallWithCollisions(ball, this.bricks, canvas.width, seconds);
+          this.recordBrickHits(hits);
+        } else {
+          ball.move(this.runtimeOptions);
+        }
+      }
     }
 
     mouseMoveHandler(relativeX) {

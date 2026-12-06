@@ -9,6 +9,7 @@ const scripts = [
   "breakout_rect_element",
   "breakout_paddle",
   "breakout_brick",
+  "breakout_collision",
   "breakout"
 ];
 const source = scripts.map(name => fs.readFileSync(
