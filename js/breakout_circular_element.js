@@ -101,7 +101,9 @@
     }
 
     normalizeSpeed(options) {
-      var factor = this.speed / Math.sqrt(this.dx * this.dx + this.dy * this.dy);
+      const magnitude = Math.hypot(this.dx, this.dy);
+      if (magnitude === 0) return;
+      const factor = this.speed / magnitude;
       this.dx = this.dx * factor;
       this.dy = this.dy * factor;
     }

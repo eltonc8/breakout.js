@@ -343,6 +343,80 @@ test('paddle reflects a descending ball upward', () => {
   assert.ok(ball.dy < 0);
 });
 
+test('the moving paddle intercepts a fast ball between step endpoints', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  const paddle = game.paddle;
+  paddle.x = 200;
+  paddle.move = () => { paddle.x += 30; };
+
+  // Initially the ball is outside the paddle's horizontal span. By the
+  // time it reaches y=355, the right edge has moved under it. Without a
+  // bounce the ball would end at y=380, already below the entire paddle.
+  const ball = new B.CircularElement({ x: 265, y: 340, dx: 0, dy: 2400, speed: 2400 });
+  game.balls.push(ball);
+  game.update();
+
+  assert.equal(paddle.x, 230);
+  assert.ok(ball.y < 355, 'The ball uses the remaining time to travel upward');
+  assert.ok(ball.dy < 0);
+  assert.ok(ball.dx > 0, 'The moving paddle adds rightward momentum');
+  near(Math.hypot(ball.dx, ball.dy), ball.speed);
+});
+
+test('the moving paddle can clear the trajectory before the ball arrives', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  game.paddle.x = 200;
+  game.paddle.move = () => { game.paddle.x += 30; };
+
+  // The ball is inside the paddle's original horizontal span, but the
+  // paddle slides clear before the ball reaches the top-left corner.
+  const ball = new B.CircularElement({ x: 203, y: 340, dx: 0, dy: 2400, speed: 2400 });
+  game.balls.push(ball);
+  game.update();
+
+  near(ball.x, 203);
+  near(ball.y, 380);
+  near(ball.dy, 2400);
+});
+
+test('an extending paddle can catch a ball with its growing edge', () => {
+  const { B, game } = createGame();
+  const paddle = game.paddle;
+  const right = paddle.x + paddle.width;
+  paddle.extendInitiate(game.runtimeOptions.elapsed);
+
+  // The stationary ball initially clears the edge by 0.03 pixels.
+  // Extension advances the right edge even though the center stays put.
+  const ball = new B.CircularElement({
+    x: right + 5.03, y: paddle.y + paddle.height / 2, dx: 0, dy: 0
+  });
+  game.balls.push(ball);
+  game.update();
+
+  assert.ok(paddle.x + paddle.width > right);
+  assert.ok(ball.dx > 0);
+  near(ball.dy, 0);
+  assert.ok(ball.x - ball.radius > paddle.x + paddle.width);
+});
+
+test('a paddle hit and a subsequent brick hit can share one step', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  const x = game.paddle.x + game.paddle.width / 2;
+  const brick = new B.Brick({ x: x - 10, y: 310, width: 20, height: 10 });
+  game.bricks = [brick, new B.Brick({ x: 30, y: 30 })];
+  const ball = new B.CircularElement({ x, y: 345, dx: 0, dy: 3600, speed: 3600 });
+  game.balls.push(ball);
+
+  // The descending ball covers 60 pixels. It travels 10 down to
+  // the paddle, 30 up to the brick, then 20 down after the second hit.
+  game.update();
+
+  near(ball.y, 345);
+  near(ball.dy, 3600);
+  assert.equal(game.bricks.includes(brick), false);
+  assert.equal(game.score, 1);
+});
+
 // ----- Lives and game completion -----
 
 test('losing a ball consumes a life and reloads', () => {
@@ -494,14 +568,27 @@ test('blue power-up doubles paddle width, refreshes and expires', () => {
 
 // ----- Simulation clock and scheduler lifecycle -----
 
-test('simulation time independent of display refresh rate', () => {
-  // A slower or faster display should not change the rate of game time.
-  for (const hz of [30, 60, 120, 144]) {
-    const { game, advance } = createGame();
-    const initialElapsed = game.runtimeOptions.elapsed;
+test('physics, animation and rendering run at independent configured rates', () => {
+  for (const physicsHz of [60, 120, 180]) {
+    for (const displayHz of [30, 60, 144]) {
+      const { game, advance } = createGame({ physicsHz });
+      const initialElapsed = game.runtimeOptions.elapsed;
+      let updates = 0;
+      let animationTicks = 0;
+      let renders = 0;
+      const update = game.update.bind(game);
+      game.update = () => { updates++; update(); };
+      game.bricks[0].animate = () => { animationTicks++; };
+      game.draw = () => { renders++; };
 
-    advance(1000, hz); // Deliver one second of animation timestamps.
-    near(game.runtimeOptions.elapsed - initialElapsed, 1000);
+      // Skip the first render, which establishes the display clock.
+      // Over the following second, each system follows its own rate.
+      advance(1000, displayHz);
+      near(game.runtimeOptions.elapsed - initialElapsed, 1000);
+      assert.equal(updates, physicsHz);
+      assert.equal(animationTicks, 60);
+      assert.equal(renders - 1, displayHz);
+    }
   }
 });
 

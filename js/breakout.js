@@ -20,6 +20,7 @@
         score: 0,
         level: 1,
         continuousCollisions: true,
+        physicsHz: 180,
         ...options
       };
 
@@ -34,8 +35,11 @@
       this.powerUps = options.powerUps;
       this.score = options.score;
       this.continuousCollisions = options.continuousCollisions;
+      const physicsHz = Number.isFinite(options.physicsHz) &&
+        options.physicsHz >= 10 && options.physicsHz <= 1000
+        ? options.physicsHz : 180;
       this.runtimeOptions = {
-        ms: 1000/180,
+        ms: 1000 / physicsHz,
         elapsed: 0,
         accel: 1,
         difficulty: options.difficulty || 0.9,
@@ -102,9 +106,9 @@
     }
 
     checkCollisions(activePowerUps = this.powerUps.flat(Infinity)) {
-      for (const ball of this.balls) {
-        this.paddle.checkCollision(ball);
-        if (!this.continuousCollisions) {
+      if (!this.continuousCollisions) {
+        for (const ball of this.balls) {
+          this.paddle.checkCollision(ball);
           this.recordBrickHits(this.bricks.filter(brick => brick.checkCollision(ball)));
         }
       }
@@ -154,7 +158,7 @@
       }
     }
 
-    // Advance the simulation in fixed 1/180-second increments.
+    // Advance by one fixed physics step, independent of display refresh.
     update() {
       if (this.result !== null) return;
       if (!this.bricks.length) {
@@ -176,7 +180,7 @@
       }
       // Preserve the original nominal 60 Hz power-up color animation.
       this.animationAccumulator += this.runtimeOptions.ms;
-      if (this.animationAccumulator + 1e-7 >= 1000 / 60) {
+      while (this.animationAccumulator + 1e-7 >= 1000 / 60) {
         this.animationAccumulator -= 1000 / 60;
         this.bricks.forEach(brick => brick.animate());
       }
@@ -230,12 +234,23 @@
     move(activePowerUps = this.powerUps.flat(Infinity)) {
       const { ms, accel, difficulty } = this.runtimeOptions;
       const seconds = ms * accel * difficulty / 1000;
-      this.paddle.move(this.runtimeOptions);
+      const paddle = this.paddle;
+      const left = paddle.x;
+      const right = left + paddle.width;
+      paddle.move(this.runtimeOptions);
+      // Interpolate both horizontal edges between physics samples. This
+      // captures extension and boundary clamping as well as translation.
+      const paddleMotion = seconds > 0 ? {
+        left, right, top: paddle.y, bottom: paddle.y + paddle.height,
+        leftSpeed: (paddle.x - left) / seconds,
+        rightSpeed: (paddle.x + paddle.width - right) / seconds
+      } : null;
       for (const powerUp of activePowerUps) powerUp.move(this.runtimeOptions);
 
       for (const ball of this.balls) {
         if (this.continuousCollisions) {
-          const hits = Breakout.advanceBallWithCollisions(ball, this.bricks, canvas.width, seconds);
+          const hits = Breakout.advanceBallWithCollisions(
+            ball, this.bricks, canvas.width, seconds, paddleMotion);
           this.recordBrickHits(hits);
         } else {
           ball.move(this.runtimeOptions);
