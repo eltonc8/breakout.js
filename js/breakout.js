@@ -1,18 +1,13 @@
-!(function () {
-  if (typeof window.Breakout === "undefined") {
-    window.Breakout = {};
-  }
+(() => {
+  const { physics, game: rules, powerUp } = Breakout.CONFIG;
 
-  /**
-  * by default, time is measured in ms.
-  *  for readability reasons, speed is in pixel per s, and,
-  *  this code will utilize time / 1000
-  */
+  // Simulation time is measured in milliseconds; physical velocities
+  // use pixels per movement second, scaled by difficulty and speed.
 
   Breakout.Game = class Game {
     constructor(options) {
       options = {
-        lives: 3,
+        lives: rules.initialLives,
         paddle: new Breakout.Paddle ({}),
         bricks: Breakout.createBrickField(),
         balls: [],
@@ -20,7 +15,7 @@
         score: 0,
         level: 1,
         continuousCollisions: true,
-        physicsHz: 60,
+        physicsHz: physics.updateRateHz,
         ...options
       };
 
@@ -37,12 +32,12 @@
       this.continuousCollisions = options.continuousCollisions;
       const physicsHz = Number.isFinite(options.physicsHz) &&
         options.physicsHz >= 10 && options.physicsHz <= 1000
-        ? options.physicsHz : 60;
+        ? options.physicsHz : physics.updateRateHz;
       this.runtimeOptions = {
-        ms: 1000 / physicsHz,
-        elapsed: 0,
-        accel: 1,
-        difficulty: options.difficulty || 0.9,
+        stepDurationMs: 1000 / physicsHz,
+        elapsedSimulationMs: 0,
+        speedMultiplier: rules.minSpeedMultiplier,
+        difficulty: options.difficulty || rules.initialDifficulty,
       };
 
       this.renderHistory = new Map();
@@ -57,20 +52,19 @@
       this.onFrame = this.frame.bind(this);
       this.addPowerUps();
       this.update();
-      this.runActivate();
+      this.resumeSimulation();
     }
 
     addPowerUps() {
-      let modBrick;
       this.bricks = Breakout.shuffle(this.bricks);
-      for (let i = 0; i < this.bricks.length / 20; i++) {
-        modBrick = this.bricks.pop();
-        modBrick.addPowerUps({ degree: 120 * (i % 4) });
-        this.bricks.unshift(modBrick);
+      for (let i = 0; i < this.bricks.length / rules.bricksPerPowerUp; i++) {
+        const selectedBrick = this.bricks.pop();
+        selectedBrick.addPowerUps({ degree: 120 * (i % 4) });
+        this.bricks.unshift(selectedBrick);
       }
     }
 
-    ballFire() {
+    launchLoadedBall() {
       if ( !this.paddle.ball ) return;
       this.paddle.ball.normalizeSpeed();
       this.renderHistory.delete(this.paddle.ball);
@@ -79,21 +73,21 @@
       this.pendingLaunch = null;
     }
 
-    ballLoad() {
+    prepareBallForLaunch() {
       this.paddle.ball = new Breakout.CircularElement();
-      this.paddle.ballLaunchUpdate(this.runtimeOptions.elapsed);
+      this.paddle.updateLoadedBallPositionAndAim(this.runtimeOptions.elapsedSimulationMs);
     }
 
     scheduleExtraBall() {
       // Repeated pickups keep the existing loaded ball and refresh its deadline.
-      if (!this.paddle.ball) this.ballLoad();
-      this.pendingLaunch = this.runtimeOptions.elapsed + 2000;
+      if (!this.paddle.ball) this.prepareBallForLaunch();
+      this.pendingLaunch = this.runtimeOptions.elapsedSimulationMs + powerUp.extraBallLaunchDelayMs;
     }
 
     finish(won) {
       this.result = won;
       this.pendingLaunch = null;
-      this.runDeactivate();
+      this.pauseSimulation();
       this.onEnd(won);
     }
 
@@ -106,7 +100,9 @@
         }
       }
       this.score += bricks.length;
-      if (this.runtimeOptions.difficulty < 2.0) this.runtimeOptions.difficulty *= 1.01;
+      if (this.runtimeOptions.difficulty < rules.difficultyIncreaseThreshold) {
+        this.runtimeOptions.difficulty *= rules.difficultyIncreaseFactor;
+      }
       this.removeItemsFrom(bricks, this.bricks);
     }
 
@@ -144,17 +140,15 @@
       }
     }
 
-    checkGameLogics() {
+    resolveLostObjectsAndLives() {
       this.powerUps = this.powerUps.filter(powerUp => powerUp.y <= canvas.height + powerUp.radius);
       if (this.balls.length || this.paddle.ball) {
-        var deadBalls = this.balls.filter( function (ball) {
-          return ball.y > canvas.height;
-        });
+        const deadBalls = this.balls.filter(ball => ball.y > canvas.height);
         this.removeItemsFrom(deadBalls, this.balls);
       } else if (this.lives) {
-        this.runtimeOptions.accel = 1;
+        this.runtimeOptions.speedMultiplier = rules.minSpeedMultiplier;
         this.lives--;
-        this.ballLoad();
+        this.prepareBallForLaunch();
       } else {
         return false;
       }
@@ -172,7 +166,7 @@
         const { x, y, dx, dy } = paddle.ball;
         this.renderHistory.set(paddle.ball, { x, y, dx, dy });
       }
-      for (const object of this._circularObjs()) {
+      for (const object of this.getActiveBallsAndPowerUps()) {
         this.renderHistory.set(object, { x: object.x, y: object.y });
       }
     }
@@ -216,7 +210,7 @@
       } : null;
       paddle.draw(paddlePose, launchPose);
 
-      for (const object of this._circularObjs()) {
+      for (const object of this.getActiveBallsAndPowerUps()) {
         object.draw(this.interpolatedPose(object, fraction));
       }
       this.drawStats();
@@ -228,8 +222,8 @@
       ctx.fillStyle = "#FF0";
       ctx.fillText("Score: "+ this.score, 8, 20);
       ctx.fillText("Lives: "+ this.lives, 100, 20);
-      if (this.runtimeOptions.accel !== 1) {
-        var factor = (this.runtimeOptions.accel).toFixed(2);
+      if (this.runtimeOptions.speedMultiplier !== 1) {
+        const factor = (this.runtimeOptions.speedMultiplier).toFixed(2);
         ctx.fillText("Accelerated by: " + factor + "x" , 225, 20);
       }
     }
@@ -241,27 +235,35 @@
         this.finish(true);
         return;
       }
-      if (!this.checkGameLogics()) {
+      if (!this.resolveLostObjectsAndLives()) {
         this.finish(false);
         return;
       }
       this.captureRenderHistory();
-      this.runtimeOptions.elapsed += this.runtimeOptions.ms;
+      this.runtimeOptions.elapsedSimulationMs += this.runtimeOptions.stepDurationMs;
       // Snapshot the active drops. Bricks broken this step release power-ups
       // that start falling and can be collected on the next step.
       const activePowerUps = this.powerUps.flat(Infinity);
       const caughtPowerUps = this.advanceActiveObjects(activePowerUps);
+      this.updateScheduledBallLaunch();
+      this.advanceColorAnimation();
+      this.resolveCollisionsAndPowerUpEffects(activePowerUps, caughtPowerUps);
+    }
+
+    updateScheduledBallLaunch() {
       if (this.pendingLaunch !== null &&
-          this.runtimeOptions.elapsed + 1e-7 >= this.pendingLaunch) {
-        this.ballFire();
+          this.runtimeOptions.elapsedSimulationMs + 1e-7 >= this.pendingLaunch) {
+        this.launchLoadedBall();
       }
-      // Preserve the original nominal 60 Hz power-up color animation.
-      this.animationAccumulator += this.runtimeOptions.ms;
-      while (this.animationAccumulator + 1e-7 >= 1000 / 60) {
-        this.animationAccumulator -= 1000 / 60;
+    }
+
+    // Color animation follows active game time, not movement time.
+    advanceColorAnimation() {
+      this.animationAccumulator += this.runtimeOptions.stepDurationMs;
+      while (this.animationAccumulator + 1e-7 >= 1000 / physics.colorAnimationRateHz) {
+        this.animationAccumulator -= 1000 / physics.colorAnimationRateHz;
         this.bricks.forEach(brick => brick.animate());
       }
-      this.resolveCollisionsAndPowerUpEffects(activePowerUps, caughtPowerUps);
     }
 
     frame(timestamp) {
@@ -271,10 +273,10 @@
         this.lastTimestamp = timestamp;
       } else {
         // Bound catch-up to 100 ms after a stall.
-        const elapsed = Math.max(0, Math.min(100, timestamp - this.lastTimestamp));
+        const elapsed = Math.max(0, Math.min(physics.maxCatchUpMs, timestamp - this.lastTimestamp));
         this.lastTimestamp = timestamp;
         this.accumulator += elapsed;
-        const step = this.runtimeOptions.ms;
+        const step = this.runtimeOptions.stepDurationMs;
         while (this.accumulator + 1e-7 >= step && this.result === null) {
           this.update();
           this.accumulator = Math.max(0, this.accumulator - step);
@@ -283,7 +285,7 @@
       // The accumulator is the fraction of the next physics step. Render
       // between the two completed states, one step behind real time.
       const fraction = this.result !== null ? 1 :
-        Math.max(0, Math.min(1, this.accumulator / this.runtimeOptions.ms));
+        Math.max(0, Math.min(1, this.accumulator / this.runtimeOptions.stepDurationMs));
       this.draw(fraction);
       if (this.running) this.scheduler = requestAnimationFrame(this.onFrame);
     }
@@ -300,9 +302,9 @@
 
     keyDownCodeHandler(keyCode) {
       if  (keyCode === 68 || keyCode === 70) { //D or F
-        this.speedModify(keyCode - 69);
+        this.adjustGameSpeedMultiplier(keyCode - 69);
       } else if (keyCode === 32 && this.paddle.ball) {
-        this.ballFire();
+        this.launchLoadedBall();
       } else {
         this.paddle.keyDownCodeHandler(keyCode);
       }
@@ -382,22 +384,34 @@
     }
 
     removeItemsFrom(items, collection) {
-      items.forEach( function (item) {
-        var idx = collection.indexOf(item);
-        if (idx >= 0) collection.splice(idx, 1);
-      });
+      for (const item of items) {
+        const index = collection.indexOf(item);
+        if (index >= 0) {
+          collection.splice(index, 1);
+        }
+      }
     }
 
-    runActivate() {
-      if (this.running || this.result !== null) return;
-      this.running = true;
+    /** Discards stale display time and interpolation history. */
+    resetSimulationClock() {
       this.lastTimestamp = null;
       this.accumulator = 0;
       this.renderHistory.clear();
+    }
+
+    /** Releases held keyboard and pointer controls on focus loss. */
+    releasePlayerControls() {
+      this.paddle.releaseControls();
+    }
+
+    resumeSimulation() {
+      if (this.running || this.result !== null) return;
+      this.running = true;
+      this.resetSimulationClock();
       this.scheduler = requestAnimationFrame(this.onFrame);
     }
 
-    runDeactivate() {
+    pauseSimulation() {
       this.running = false;
       if (this.scheduler !== null) cancelAnimationFrame(this.scheduler);
       this.scheduler = null;
@@ -407,18 +421,15 @@
       if (this.result === null) this.draw(); // Freeze at the authoritative state when paused.
     }
 
-    speedModify(val) {
+    adjustGameSpeedMultiplier(val) {
       //should accept only +1 / -1
-      var modification = val / 4;
-      this.runtimeOptions.accel = (this.runtimeOptions.accel + modification);
-      this.runtimeOptions.accel = Math.max(1, Math.min(2, this.runtimeOptions.accel));
+      const modification = val * rules.speedMultiplierIncrement;
+      this.runtimeOptions.speedMultiplier = (this.runtimeOptions.speedMultiplier + modification);
+      this.runtimeOptions.speedMultiplier = Math.max(rules.minSpeedMultiplier,
+          Math.min(rules.maxSpeedMultiplier, this.runtimeOptions.speedMultiplier));
     }
 
-    _allObjects() {
-      return this.bricks.concat(this.paddle, this._circularObjs());
-    }
-
-    _circularObjs() {
+    getActiveBallsAndPowerUps() {
       return this.balls.concat(this.powerUps.flat(Infinity));
     }
   };

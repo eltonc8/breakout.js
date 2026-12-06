@@ -69,8 +69,18 @@ The physics simulation defaults to a fixed 60 Hz timestep. Rendering uses `reque
 
 Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Bricks and paddles share rectangle behavior, and balls and power-ups share circular element behavior. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
 
+## Development conventions
+
+See [STYLE.md](STYLE.md) for the project coding standard. Gameplay defaults live in `js/breakout_config.js`.
+
 ## Regression tests
 
-With Node.js 22 or newer, run `node --test tests/game.test.cjs` from the repository root. No package installation is required. Tests execute the same browser scripts in an isolated VM with a deterministic random seed, fake animation clock and mocked canvas. They cover engine behavior, not real browser layout, pointer events or pixel rendering.
+With Node.js 22 or newer, run `node --test` from the repository root. No package installation is required. Tests execute the same browser scripts in an isolated VM with a deterministic random seed, fake animation clock and mocked canvas. They cover engine behavior, not real browser layout, pointer events or pixel rendering.
+
+Tests are grouped by concern under `tests/game/`, `tests/physics/`, and
+`tests/rendering/`. Shared fixtures and numerical assertions live in
+`tests/helpers/`; `tests/harness.cjs` provides the common browser simulation.
+To run a single concern, for example, use
+`node --test tests/physics/power-up-motion.test.cjs`.
 
 Run `node benchmarks/physics.cjs` to compare physics update times and brick hits at 60, 120, and 180 Hz using a deterministic Node fixture. The benchmark excludes rendering.

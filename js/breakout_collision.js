@@ -302,7 +302,7 @@
 
     // Reflect relative to the moving surface, then retain the paddle's
     // horizontal influence and the ball's configured gameplay speed.
-    ball.dx += paddleSpeed * 0.2 - 2 * approach * normalX;
+    ball.dx += paddleSpeed * Breakout.CONFIG.ball.paddleMomentumTransfer - 2 * approach * normalX;
     ball.dy -= 2 * approach * normalY;
     ball.normalizeSpeed();
 

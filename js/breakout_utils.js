@@ -3,8 +3,8 @@
 
   // Convert a fixed simulation step into movement time. Speed controls
   // and difficulty scale travel while the simulation clock uses raw ms.
-  Breakout.movementSecondsForStep = function ({ ms, accel, difficulty }) {
-    return ms * accel * difficulty / 1000;
+  Breakout.movementSecondsForStep = function ({ stepDurationMs, speedMultiplier, difficulty }) {
+    return stepDurationMs * speedMultiplier * difficulty / 1000;
   };
 
   // Fisher-Yates shuffle: returns a new array without modifying the input.
