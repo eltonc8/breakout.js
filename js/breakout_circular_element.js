@@ -28,9 +28,9 @@
       this.speed = options.speed || 200;
     }
 
-    draw() {
+    draw(pose = this) {
       ctx.beginPath();
-      ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+      ctx.arc(pose.x, pose.y, this.radius, 0, Math.PI*2);
       ctx.fillStyle = this.color;
       ctx.fill();
       ctx.closePath();

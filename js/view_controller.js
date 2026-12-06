@@ -41,6 +41,7 @@
         if (this.game) {
           this.game.lastTimestamp = null;
           this.game.accumulator = 0;
+          this.game.renderHistory.clear();
         }
       });
       this.newGame();

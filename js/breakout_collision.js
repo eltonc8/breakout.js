@@ -223,12 +223,22 @@
 
   // Advance one ball through its allotted movement time and return the
   // bricks hit, in contact order. The game applies scoring and drops.
-  Breakout.advanceBallWithCollisions = function (ball, bricks, width, seconds, paddleMotion) {
+  Breakout.advanceBallWithCollisions = function (ball, bricks, width, seconds, paddleMotion, renderHistory) {
     const hitBricks = new Set();
 
     // Recover if a ball starts outside the solid walls. The bottom stays open.
     ball.x = Math.max(ball.radius, Math.min(width - ball.radius, ball.x));
     ball.y = Math.max(ball.radius, ball.y);
+
+    // Preserve the actual contact locations for rendering. Interpolating
+    // only the endpoints would visually cut corners or miss a wall bounce.
+    if (renderHistory) {
+      renderHistory.duration = seconds;
+      renderHistory.path = [{ time: 0, x: ball.x, y: ball.y }];
+    }
+    function recordPosition(time) {
+      if (renderHistory) renderHistory.path.push({ time, x: ball.x, y: ball.y });
+    }
 
     let elapsed = 0;
     for (let impact = 0; seconds > 0 && impact < MAX_IMPACTS_PER_STEP; impact++) {
@@ -236,13 +246,16 @@
         ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed);
       if (!contacts.length) {
         advanceBallPosition(ball, seconds);
+        recordPosition(elapsed + seconds);
         break;
       }
 
       advanceBallPosition(ball, time);
       elapsed += time;
       seconds -= time;
+      recordPosition(elapsed);
       resolveImpact(ball, contacts, hitBricks);
+      recordPosition(elapsed);
     }
 
     // If the impact limit is reached, leave the ball at the last contact.
