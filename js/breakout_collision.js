@@ -3,37 +3,47 @@
   const POSITION_EPSILON = 1e-7; // Pixels, for face endpoints and corner quadrants.
   const MAX_IMPACTS_PER_STEP = 16;
 
-  function advance(ball, seconds) {
+  function advanceBallPosition(ball, seconds) {
     ball.x += ball.dx * seconds;
     ball.y += ball.dy * seconds;
   }
 
-  function sweepRectangle(ball, rect, consider, motion = null) {
+  // The closest point on the rectangle gives the escape direction unless
+  // the ball's center is inside. In that case it exits by the nearest face.
+  function reportInitialRectangleOverlap(ball, rect, reportContact, leftSpeed, rightSpeed) {
+    const { x, y, radius } = ball;
+    const { left, right, top, bottom } = rect;
+    const offsetX = x - Math.max(left, Math.min(right, x));
+    const offsetY = y - Math.max(top, Math.min(bottom, y));
+    const distanceSquared = offsetX * offsetX + offsetY * offsetY;
+    if (distanceSquared >= (radius - POSITION_EPSILON) ** 2) return false;
+
+    const centerSpeed = (leftSpeed + rightSpeed) / 2;
+    if (distanceSquared > 0) {
+      const distance = Math.sqrt(distanceSquared);
+      const surfaceSpeed = offsetX < 0 ? leftSpeed : offsetX > 0 ? rightSpeed : centerSpeed;
+      reportContact(0, offsetX / distance, offsetY / distance, radius - distance, surfaceSpeed);
+    } else {
+      const distancesToFaces = [x - left, right - x, y - top, bottom - y];
+      const distance = Math.min(...distancesToFaces);
+      const face = distancesToFaces.indexOf(distance);
+      const normalX = [-1, 1, 0, 0][face];
+      const normalY = [0, 0, -1, 1][face];
+      const surfaceSpeed = [leftSpeed, rightSpeed, centerSpeed, centerSpeed][face];
+      reportContact(0, normalX, normalY, radius + distance, surfaceSpeed);
+    }
+    return true;
+  }
+
+  // Sweep the ball center against the rectangle expanded by the ball's
+  // radius. Faces give line contacts and rounded corners give circle
+  // contacts. A stationary brick has zero speed at both edges.
+  function sweepBallAgainstRectangle(ball, rect, reportContact, motion = null) {
     const { x, y, dx, dy, radius } = ball;
     const { left, right, top, bottom } = rect;
     const leftSpeed = motion?.leftSpeed ?? 0;
     const rightSpeed = motion?.rightSpeed ?? 0;
-    const centerSpeed = (leftSpeed + rightSpeed) / 2;
-
-    const offsetX = x - Math.max(left, Math.min(right, x));
-    const offsetY = y - Math.max(top, Math.min(bottom, y));
-    const distanceSquared = offsetX * offsetX + offsetY * offsetY;
-    if (distanceSquared < (radius - POSITION_EPSILON) ** 2) {
-      if (distanceSquared > 0) {
-        const distance = Math.sqrt(distanceSquared);
-        const surfaceSpeed = offsetX < 0 ? leftSpeed : offsetX > 0 ? rightSpeed : centerSpeed;
-        consider(0, offsetX / distance, offsetY / distance, radius - distance, surfaceSpeed);
-      } else {
-        // A center inside the rectangle has no closest-point normal.
-        // Push it through the nearest face, including the ball's radius.
-        const distances = [x - left, right - x, y - top, bottom - y];
-        const face = distances.indexOf(Math.min(...distances));
-        const surfaceSpeed = [leftSpeed, rightSpeed, centerSpeed, centerSpeed][face];
-        consider(0, [-1, 1, 0, 0][face], [0, 0, -1, 1][face],
-          radius + distances[face], surfaceSpeed);
-      }
-      return;
-    }
+    if (reportInitialRectangleOverlap(ball, rect, reportContact, leftSpeed, rightSpeed)) return;
 
     // Each face and its two corners move with the horizontal edge they
     // belong to. A growing paddle can have different speeds at each end.
@@ -45,29 +55,17 @@
         const time = (faceX + sideX * radius - x) / relativeX;
         const hitY = y + dy * time;
         if (hitY >= top - POSITION_EPSILON && hitY <= bottom + POSITION_EPSILON) {
-          consider(time, sideX, 0, 0, surfaceSpeed);
+          reportContact(time, sideX, 0, 0, surfaceSpeed);
         }
       }
 
-      // Solve the ray-circle equation in each corner's frame of reference.
-      // A root belongs to the corner only in its outward-facing quadrant.
-      const speedSquared = relativeX * relativeX + dy * dy;
       for (const sideY of [-1, 1]) {
-        const fromX = x - faceX;
-        const fromY = y - (sideY < 0 ? top : bottom);
-        const dot = fromX * relativeX + fromY * dy;
-        const gap = fromX * fromX + fromY * fromY - radius * radius;
-        const discriminant = dot * dot - speedSquared * gap;
-        if (dot >= 0 || discriminant <= 0) continue;
-
-        // This form avoids subtracting nearly equal terms near contact.
-        const time = Math.max(0, gap) / (-dot + Math.sqrt(discriminant));
-        const hitX = fromX + relativeX * time;
-        const hitY = fromY + dy * time;
-        if (hitX * sideX < -POSITION_EPSILON || hitY * sideY < -POSITION_EPSILON) continue;
-
-        const length = Math.hypot(hitX, hitY);
-        consider(time, hitX / length, hitY / length, 0, surfaceSpeed);
+        const cornerY = sideY < 0 ? top : bottom;
+        const contact = findRoundedCornerContact(ball, faceX, cornerY, sideX, sideY, relativeX);
+        if (contact) {
+          const { time, normalX, normalY } = contact;
+          reportContact(time, normalX, normalY, 0, surfaceSpeed);
+        }
       }
     }
 
@@ -78,12 +76,49 @@
       const hitX = x + dx * time;
       if (hitX >= left + leftSpeed * time - POSITION_EPSILON &&
           hitX <= right + rightSpeed * time + POSITION_EPSILON) {
-        consider(time, 0, normalY, 0, centerSpeed);
+        reportContact(time, 0, normalY, 0, (leftSpeed + rightSpeed) / 2);
       }
     }
   }
 
-  function findImpact(ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed) {
+  // Solve the contact time in the moving corner's frame. Only the arc in
+  // its outward-facing quadrant belongs to the rectangle's boundary.
+  function findRoundedCornerContact(ball, cornerX, cornerY, sideX, sideY, relativeX) {
+    const fromX = ball.x - cornerX;
+    const fromY = ball.y - cornerY;
+    const speedSquared = relativeX * relativeX + ball.dy * ball.dy;
+    const dot = fromX * relativeX + fromY * ball.dy;
+    const gap = fromX * fromX + fromY * fromY - ball.radius * ball.radius;
+    const discriminant = dot * dot - speedSquared * gap;
+    if (dot >= 0 || discriminant <= 0) return null;
+
+    // This form avoids subtracting nearly equal terms near contact.
+    const time = Math.max(0, gap) / (-dot + Math.sqrt(discriminant));
+    const hitX = fromX + relativeX * time;
+    const hitY = fromY + ball.dy * time;
+    if (hitX * sideX < -POSITION_EPSILON || hitY * sideY < -POSITION_EPSILON) return null;
+
+    const length = Math.hypot(hitX, hitY);
+    return { time, normalX: hitX / length, normalY: hitY / length };
+  }
+
+  // Interpolate the paddle to the start of this part of the step before
+  // sweeping again. Each prior bounce consumes time for both objects.
+  function sweepBallAgainstPaddle(ball, paddleMotion, elapsed, remainingSeconds, bounds, reportContact) {
+    const { leftSpeed, rightSpeed, top, bottom } = paddleMotion;
+    if (bounds.maxY < top || bounds.minY > bottom) return;
+
+    const left = paddleMotion.left + leftSpeed * elapsed;
+    const right = paddleMotion.right + rightSpeed * elapsed;
+    if (bounds.maxX < Math.min(left, left + leftSpeed * remainingSeconds) ||
+        bounds.minX > Math.max(right, right + rightSpeed * remainingSeconds)) return;
+
+    sweepBallAgainstRectangle(ball, { left, right, top, bottom }, reportContact, paddleMotion);
+  }
+
+  // Compare wall, brick and paddle contacts on the same timeline. Retain
+  // ties so two surfaces reached together can be resolved as one impact.
+  function findEarliestImpact(ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed) {
     const { x, y, dx, dy, radius } = ball;
     let earliest = Infinity;
     let contacts = [];
@@ -114,20 +149,13 @@
       if (maxX < left || minX > right || maxY < top || minY > bottom || hitBricks.has(brick)) {
         continue;
       }
-      sweepRectangle(ball, { left, right, top, bottom },
+      sweepBallAgainstRectangle(ball, { left, right, top, bottom },
         (time, nx, ny, depth) => consider(time, nx, ny, brick, depth));
     }
 
-    if (paddleMotion && maxY >= paddleMotion.top && minY <= paddleMotion.bottom) {
-      const { leftSpeed, rightSpeed, top, bottom } = paddleMotion;
-      const left = paddleMotion.left + leftSpeed * elapsed;
-      const right = paddleMotion.right + rightSpeed * elapsed;
-      if (maxX >= Math.min(left, left + leftSpeed * seconds) &&
-          minX <= Math.max(right, right + rightSpeed * seconds)) {
-        sweepRectangle(ball, { left, right, top, bottom },
-          (time, nx, ny, depth, surfaceSpeed) => consider(time, nx, ny, null, depth, surfaceSpeed),
-          paddleMotion);
-      }
+    if (paddleMotion) {
+      sweepBallAgainstPaddle(ball, paddleMotion, elapsed, seconds, { minX, maxX, minY, maxY },
+        (time, nx, ny, depth, surfaceSpeed) => consider(time, nx, ny, null, depth, surfaceSpeed));
     }
 
     return { time: earliest, contacts };
@@ -193,6 +221,8 @@
     }
   }
 
+  // Advance one ball through its allotted movement time and return the
+  // bricks hit, in contact order. The game applies scoring and drops.
   Breakout.advanceBallWithCollisions = function (ball, bricks, width, seconds, paddleMotion) {
     const hitBricks = new Set();
 
@@ -202,13 +232,14 @@
 
     let elapsed = 0;
     for (let impact = 0; seconds > 0 && impact < MAX_IMPACTS_PER_STEP; impact++) {
-      const { time, contacts } = findImpact(ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed);
+      const { time, contacts } = findEarliestImpact(
+        ball, bricks, width, seconds, hitBricks, paddleMotion, elapsed);
       if (!contacts.length) {
-        advance(ball, seconds);
+        advanceBallPosition(ball, seconds);
         break;
       }
 
-      advance(ball, time);
+      advanceBallPosition(ball, time);
       elapsed += time;
       seconds -= time;
       resolveImpact(ball, contacts, hitBricks);

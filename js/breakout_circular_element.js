@@ -94,9 +94,9 @@
     }
 
     move(runtimeOptions) {
-      const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
-      this.x += this.dx * unit;
-      this.y += this.dy * unit;
+      const movementSeconds = Breakout.movementSecondsForStep(runtimeOptions);
+      this.x += this.dx * movementSeconds;
+      this.y += this.dy * movementSeconds;
       this.checkWallCollision();
     }
 

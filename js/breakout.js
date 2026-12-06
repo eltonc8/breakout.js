@@ -105,7 +105,9 @@
       this.removeItemsFrom(bricks, this.bricks);
     }
 
-    checkCollisions(activePowerUps = this.powerUps.flat(Infinity)) {
+    // Check power-up catches at the final paddle position. The ball also
+    // uses endpoint overlap checks when the discrete solver is selected.
+    resolveEndpointOverlaps(activePowerUps) {
       if (!this.continuousCollisions) {
         for (const ball of this.balls) {
           this.paddle.checkCollision(ball);
@@ -173,7 +175,7 @@
       // Snapshot the active drops. Bricks broken this step release power-ups
       // that start falling and can be collected on the next step.
       const activePowerUps = this.powerUps.flat(Infinity);
-      this.move(activePowerUps);
+      this.advanceActiveObjects(activePowerUps);
       if (this.pendingLaunch !== null &&
           this.runtimeOptions.elapsed + 1e-7 >= this.pendingLaunch) {
         this.ballFire();
@@ -184,7 +186,7 @@
         this.animationAccumulator -= 1000 / 60;
         this.bricks.forEach(brick => brick.animate());
       }
-      this.checkCollisions(activePowerUps);
+      this.resolveEndpointOverlaps(activePowerUps);
     }
 
     frame(timestamp) {
@@ -231,31 +233,42 @@
       this.paddle.keyUpCodeHandler(keyCode);
     }
 
-    move(activePowerUps = this.powerUps.flat(Infinity)) {
-      const { ms, accel, difficulty } = this.runtimeOptions;
-      const seconds = ms * accel * difficulty / 1000;
-      const paddle = this.paddle;
-      const left = paddle.x;
-      const right = left + paddle.width;
-      paddle.move(this.runtimeOptions);
-      // Interpolate both horizontal edges between physics samples. This
-      // captures extension and boundary clamping as well as translation.
-      const paddleMotion = seconds > 0 ? {
-        left, right, top: paddle.y, bottom: paddle.y + paddle.height,
-        leftSpeed: (paddle.x - left) / seconds,
-        rightSpeed: (paddle.x + paddle.width - right) / seconds
-      } : null;
+    // Move the paddle and existing drops first. Then advance each ball
+    // with the same movement budget, even if a brick hit raises difficulty.
+    advanceActiveObjects(activePowerUps) {
+      const movementSeconds = Breakout.movementSecondsForStep(this.runtimeOptions);
+      const paddleMotion = this.advancePaddleAndMeasureMotion(movementSeconds);
       for (const powerUp of activePowerUps) powerUp.move(this.runtimeOptions);
 
       for (const ball of this.balls) {
         if (this.continuousCollisions) {
-          const hits = Breakout.advanceBallWithCollisions(
-            ball, this.bricks, canvas.width, seconds, paddleMotion);
-          this.recordBrickHits(hits);
+          const hitBricks = Breakout.advanceBallWithCollisions(
+            ball, this.bricks, canvas.width, movementSeconds, paddleMotion);
+          this.recordBrickHits(hitBricks);
         } else {
           ball.move(this.runtimeOptions);
         }
       }
+    }
+
+    // Capture both paddle edges before and after movement. The collision
+    // solver interpolates the edges independently so it can also detect a
+    // hit as the paddle grows, shrinks, or reaches a wall during the step.
+    advancePaddleAndMeasureMotion(movementSeconds) {
+      const paddle = this.paddle;
+      const startLeft = paddle.x;
+      const startRight = startLeft + paddle.width;
+      paddle.move(this.runtimeOptions);
+      if (movementSeconds <= 0) return null;
+
+      return {
+        left: startLeft,
+        right: startRight,
+        top: paddle.y,
+        bottom: paddle.y + paddle.height,
+        leftSpeed: (paddle.x - startLeft) / movementSeconds,
+        rightSpeed: (paddle.x + paddle.width - startRight) / movementSeconds
+      };
     }
 
     mouseMoveHandler(relativeX) {
