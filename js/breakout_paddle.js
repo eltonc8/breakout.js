@@ -87,11 +87,11 @@
     _dragCoefficient = 800;
 
     move(runtimeOptions) {
-      const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
+      const movementSeconds = Breakout.movementSecondsForStep(runtimeOptions);
       this.updateExtension(runtimeOptions);
-      this._speedUpdate(unit);
+      this._speedUpdate(movementSeconds);
 
-      this.x += this.dx * unit;
+      this.x += this.dx * movementSeconds;
       this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
 
       this.checkWallCollision();

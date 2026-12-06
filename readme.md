@@ -49,9 +49,9 @@ The mouse provides an intuitive method to control the paddle. While the game lim
 The ball intuitively responds to paddle and bricks in two ways. Empowered by thoughtful equations, the game provides an engaging environment where the user and game elements can interact in a responsive environment where minute details matter.
 
 #### Corner bounces
-During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. The paddle still uses an overlap check at the end of the step.
+During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. For the paddle, the engine sweeps against both moving edges, including during extension. Power-up catches still use the paddle overlap check.
 
-To compare the original wall and brick solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Breakout.Game()`.
+To compare the original overlap-based solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Breakout.Game()`.
 
 #### Paddle momentum
 The game empower the user to finely tune the movement of the ball in a realistic manner by calculating an interaction between the ball and the momentum of the paddle. This allows the user to enjoy a challenging, yet intuitive and rich experience of controlling the moveable elements of the game.
@@ -61,7 +61,7 @@ Trigonometry functions are used to provide a beautiful presentation. Power-ups a
 
 ## Refresh rate and performance
 
-The physics simulation uses a fixed 180 Hz timestep. Rendering uses requestAnimationFrame and follows the display refresh rate. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
+The physics simulation defaults to a fixed 180 Hz timestep. Rendering uses `requestAnimationFrame` and follows the display refresh rate. For a developer-created game, pass `{ physicsHz: 120 }` or `{ physicsHz: 60 }` to `new Breakout.Game()` to compare lower simulation rates. Rendering draws the latest physics state. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
 
 ## Organized Code
 
@@ -70,3 +70,5 @@ Underlying code is beautifully organized into classes. Usage of class is an effe
 ## Regression tests
 
 With Node.js 22 or newer, run `node --test tests/game.test.cjs` from the repository root. No package installation is required. Tests execute the same browser scripts in an isolated VM with a deterministic random seed, fake animation clock and mocked canvas. They cover engine behavior, not real browser layout, pointer events or pixel rendering.
+
+Run `node benchmarks/physics.cjs` to compare physics update times and brick hits at 60, 120, and 180 Hz using a deterministic Node fixture. The benchmark excludes rendering.

@@ -94,14 +94,16 @@
     }
 
     move(runtimeOptions) {
-      const unit = runtimeOptions.ms * (runtimeOptions.accel) * (runtimeOptions.difficulty) / 1000;
-      this.x += this.dx * unit;
-      this.y += this.dy * unit;
+      const movementSeconds = Breakout.movementSecondsForStep(runtimeOptions);
+      this.x += this.dx * movementSeconds;
+      this.y += this.dy * movementSeconds;
       this.checkWallCollision();
     }
 
     normalizeSpeed(options) {
-      var factor = this.speed / Math.sqrt(this.dx * this.dx + this.dy * this.dy);
+      const magnitude = Math.hypot(this.dx, this.dy);
+      if (magnitude === 0) return;
+      const factor = this.speed / magnitude;
       this.dx = this.dx * factor;
       this.dy = this.dy * factor;
     }
