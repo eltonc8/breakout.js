@@ -777,3 +777,117 @@ test('newly released power-ups appear at their actual spawn location', () => {
   near(drop[0], 270);
   near(drop[1], 105);
 });
+
+
+// ----- Gravity and continuous power-up collection -----
+
+test('released power-ups receive difficulty-scaled variation in initial downward speed', () => {
+  for (const difficulty of [0.9, 1, 2]) {
+    const { B, game } = createGame({ difficulty });
+    const releaseVelocities = [];
+
+    // Create several identical drops, then release them at the current
+    // difficulty. The seeded test environment makes the random sequence repeatable.
+    for (let i = 0; i < 20; i++) {
+      const brick = new B.Brick({ x: 250, y: 100 });
+      brick.addPowerUps({ degree: 120 });
+      game.runtimeOptions.difficulty = difficulty;
+      game.recordBrickHits([brick]);
+      releaseVelocities.push(brick.powerUp.dy);
+    }
+
+    const maximumVelocityOffset = 25 * difficulty;
+    assert.ok(releaseVelocities.every(velocity =>
+      velocity >= 50 - maximumVelocityOffset &&
+      velocity <= 50 + maximumVelocityOffset), 'Release velocities stay in range');
+    assert.ok(releaseVelocities.some(velocity => velocity < 50));
+    assert.ok(releaseVelocities.some(velocity => velocity > 50));
+  }
+});
+
+test('gravity gives the same exact falling trajectory at 60, 120 and 180 Hz', () => {
+  for (const physicsHz of [60, 120, 180]) {
+    const { B, game } = createGame({ physicsHz, difficulty: 1 });
+    const drop = new B.PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+    game.powerUps.push(drop);
+
+    // After two movement seconds, the drop has fallen 100 pixels from
+    // its initial velocity and another 100 pixels due to gravity.
+    simulateDuration(game, 2000);
+    near(drop.x, 100);
+    near(drop.y, 250);
+    near(drop.dy, 150);
+  }
+});
+
+test('difficulty scales movement time without changing gravitational integration', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 2 });
+  const drop = new B.PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+  game.powerUps.push(drop);
+
+  // One active game second at twice the movement rate is two movement seconds.
+  simulateDuration(game, 1000);
+  near(drop.y, 250);
+  near(drop.dy, 150);
+});
+
+test('a fast falling power-up cannot tunnel through the paddle', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  const paddle = game.paddle;
+  const initialLives = game.lives;
+  const drop = new B.PowerUp({
+    degree: 120, x: paddle.x + paddle.width / 2,
+    y: paddle.y - 20, dy: 2400
+  });
+  game.powerUps.push(drop);
+
+  // Both endpoints clear the paddle, but the falling trajectory crosses it.
+  game.update();
+  assert.equal(game.lives, initialLives + 1);
+  assert.equal(game.powerUps.length, 0);
+  game.update();
+  assert.equal(game.lives, initialLives + 1, 'A collected drop cannot grant another life');
+});
+
+test('a moving paddle can intercept a falling power-up between endpoints', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  game.paddle.x = 200;
+  game.paddle.move = () => { game.paddle.x += 30; };
+  const initialLives = game.lives;
+  game.powerUps.push(new B.PowerUp({ degree: 120, x: 265, y: 340, dy: 2400 }));
+
+  // The paddle moves under the drop while it crosses the paddle height.
+  game.update();
+  assert.equal(game.lives, initialLives + 1);
+  assert.equal(game.powerUps.length, 0);
+});
+
+test('a falling power-up outside the moving paddle sweep is not collected', () => {
+  const { B, game } = createGame({ physicsHz: 60, difficulty: 1 });
+  game.paddle.x = 200;
+  game.paddle.move = () => { game.paddle.x += 30; };
+  const initialLives = game.lives;
+  const drop = new B.PowerUp({ degree: 120, x: 195, y: 340, dy: 2400 });
+  game.powerUps.push(drop);
+
+  // The paddle moves away from this trajectory. Crossing its height alone
+  // is not enough to collect the drop.
+  game.update();
+  assert.equal(game.lives, initialLives);
+  assert.ok(game.powerUps.includes(drop));
+});
+
+
+test('predicting a power-up position does not mutate its physical state', () => {
+  const { B } = createGame();
+  const drop = new B.PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+
+  // The collision query and movement integration share the same equation.
+  // Querying a future position must not move or accelerate the actual drop.
+  const predicted = drop.positionAfter(2);
+  near(predicted.x, 100);
+  near(predicted.y, 250);
+  near(drop.x, 100);
+  near(drop.y, 50);
+  near(drop.dy, 50);
+});
