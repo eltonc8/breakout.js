@@ -5,10 +5,21 @@
     constructor() {
       this.pauseButton = document.querySelector(".pause-toggle");
       this.status = document.getElementById("game-status");
+      this.registerButtonControls();
+      this.registerPointerControls();
+      this.registerKeyboardControls();
+      this.registerPageLifecycleHandlers();
+      this.newGame();
+    }
+
+    registerButtonControls() {
       document.querySelector(".buttons").addEventListener("click", event => {
         const button = event.target.closest("[data-key-code]");
         if (button) this.handleCode(Number(button.dataset.keyCode));
       });
+    }
+
+    registerPointerControls() {
       canvas.addEventListener("pointerdown", event => {
         if (!event.isPrimary || event.button !== 0) return;
         canvas.focus({ preventScroll: true });
@@ -21,6 +32,9 @@
           this.mouseMoveHandler(event);
         }
       });
+    }
+
+    registerKeyboardControls() {
       document.addEventListener("keydown", event => {
         const code = View.keyCodes[event.code];
         if (!code || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -33,18 +47,17 @@
         const code = View.keyCodes[event.code];
         if (code === 37 || code === 39) this.game.keyUpCodeHandler(code);
       });
+    }
+
+    registerPageLifecycleHandlers() {
       window.addEventListener("blur", () => {
-        this.game.paddle.thrust = 0;
-        this.game.paddle._mouseTarget = 0;
+        this.game.releasePlayerControls();
       });
       document.addEventListener("visibilitychange", () => {
         if (this.game) {
-          this.game.lastTimestamp = null;
-          this.game.accumulator = 0;
-          this.game.renderHistory.clear();
+          this.game.resetSimulationClock();
         }
       });
-      this.newGame();
     }
 
     handleCode(code) {
@@ -62,7 +75,7 @@
     }
 
     newGame() {
-      if (this.game) this.game.runDeactivate();
+      if (this.game) this.game.pauseSimulation();
       this.game = new Breakout.Game({
         onEnd: won => {
           this.pauseButton.textContent = "Game finished";
@@ -78,11 +91,11 @@
     pauseToggle() {
       if (this.game.result !== null) return;
       if (this.game.running) {
-        this.game.runDeactivate();
+        this.game.pauseSimulation();
         this.pauseButton.textContent = "Resume [P]";
         this.status.textContent = "Paused";
       } else {
-        this.game.runActivate();
+        this.game.resumeSimulation();
         this.pauseButton.textContent = "Pause [P]";
         this.status.textContent = "Resumed";
       }

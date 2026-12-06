@@ -3,6 +3,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const scripts = [
+  "breakout_config",
   "breakout_utils",
   "breakout_circular_element",
   "breakout_power_up",

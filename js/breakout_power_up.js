@@ -7,9 +7,9 @@
       options = {
         degree: Math.floor(Math.random() * 360),
         dx: 0,
-        dy: 50, // Base downward release speed, in pixels per second.
-        gravity: 50, // Downward acceleration, in pixels per second squared.
-        initialSpeedVariation: 25,
+        dy: Breakout.CONFIG.powerUp.initialDownwardSpeedPxPerSecond, // Base downward release speed, in pixels per second.
+        gravity: Breakout.CONFIG.powerUp.gravityPxPerSecondSquared, // Downward acceleration, in pixels per second squared.
+        initialSpeedVariation: Breakout.CONFIG.powerUp.releaseVariationPxPerSecond,
         radius: 5,
         ...options
       };
@@ -91,7 +91,7 @@
           game.lives += 1;
           break;
         default:
-          game.paddle.extendInitiate(game.runtimeOptions.elapsed);
+          game.paddle.refreshPaddleExtension(game.runtimeOptions.elapsedSimulationMs);
       }
     }
 
