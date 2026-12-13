@@ -1,6 +1,6 @@
 # Breakout!
 
-An implementation of the classic Breakout game, built on native JavaScript and HTML5 canvas, with no runtime dependencies.
+An implementation of the classic Breakout game, built with strict TypeScript, native ES modules and HTML5 canvas, with no runtime dependencies.
 
 - [live demo](https://eltonc8.github.io/breakout.js)
 - [inspiration](https://en.wikipedia.org/wiki/Breakout_(video_game))
@@ -21,7 +21,18 @@ An implementation of the classic Breakout game, built on native JavaScript and H
 
 ## Run locally
 
-Open `index.html` directly in a browser. No server, network access, or build step is required.
+Use Node.js 22 or newer, npm and Python 3. From the repository root run
+
+```sh
+npm ci
+npm start
+```
+
+Open [the local game](http://127.0.0.1:8000/). Browser modules require HTTP.
+The start command builds once and serves the repository on loopback.
+Run `npm run watch` in a second terminal while editing, then refresh the page.
+To play the checked-in build without installing Node packages, run
+`python3 -m http.server 8000 --bind 127.0.0.1`.
 
 ## Power-up
 
@@ -53,7 +64,7 @@ The ball intuitively responds to paddle and bricks in two ways. Empowered by tho
 #### Corner bounces
 During each physics step, the engine finds the first contact between a moving ball and a wall or stationary brick. It reflects the velocity using the surface normal at that contact, including the curved path around a brick corner, and checks for further impacts during the remaining time. For the paddle, the engine sweeps against both moving edges, including during extension. Power-ups accelerate downward and are swept against the moving paddle for collection. The collection sweep uses short parabolic chords with a maximum deviation of 0.005 pixels per chord. The legacy solver retains endpoint overlap checks.
 
-To compare the original overlap-based solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Breakout.Game()`.
+To compare the original overlap-based solver in a developer-created game, pass `{ continuousCollisions: false }` to `new Game()`.
 
 #### Paddle momentum
 The game empower the user to finely tune the movement of the ball in a realistic manner by calculating an interaction between the ball and the momentum of the paddle. This allows the user to enjoy a challenging, yet intuitive and rich experience of controlling the moveable elements of the game.
@@ -63,18 +74,33 @@ Trigonometry functions are used to provide a beautiful presentation. Power-ups a
 
 ## Refresh rate and performance
 
-The physics simulation defaults to a fixed 60 Hz timestep. Rendering uses `requestAnimationFrame` and follows the display refresh rate. For a developer-created game, pass `{ physicsHz: 120 }` or `{ physicsHz: 180 }` to `new Breakout.Game()` to compare higher simulation rates. Rendering interpolates moving objects between the previous and current completed physics states, following actual ball contact points at bounces. This adds up to one physics step of visual latency (16.67 ms at 60 Hz) without changing collision calculations. Static bricks, score, and newly spawned or removed objects use the current state. Pause and resume discard stale interpolation history. The paddle acceleration and mouse braking controller retains small local integration substeps no longer than 1/180 second of simulation time, while ball collision searches run at the configured physics rate. Paddle collision sweeps approximate motion between step endpoints. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
+The physics simulation defaults to a fixed 60 Hz timestep. Rendering uses `requestAnimationFrame` and follows the display refresh rate. For a developer-created game, pass `{ physicsHz: 120 }` or `{ physicsHz: 180 }` to `new Game()` to compare higher simulation rates. Rendering interpolates moving objects between the previous and current completed physics states, following actual ball contact points at bounces. This adds up to one physics step of visual latency (16.67 ms at 60 Hz) without changing collision calculations. Static bricks, score, and newly spawned or removed objects use the current state. Pause and resume discard stale interpolation history. The paddle acceleration and mouse braking controller retains small local integration substeps no longer than 1/180 second of simulation time, while ball collision searches run at the configured physics rate. Paddle collision sweeps approximate motion between step endpoints. Catch-up after a stall is capped at 100 ms; manual pause and hidden-tab transitions discard elapsed time. Power-up color animation retains its nominal 60 Hz update rate. Extra-ball and paddle-extension effects use simulation time, so they freeze when paused. The animation loop stops when the game ends.
 
-## Organized Code
+## Development
 
-Underlying code is beautifully organized into classes. Usage of class is an effective application of the principle "Don't Repeat Yourself" or DRY code. Elements with similar behaviors share identical methods via inheritance of prototype methods. Bricks and paddles share rectangle behavior, and balls and power-ups share circular element behavior. Native classes, array methods and object spread keep the implementation readable without external libraries. Such designs provide easier code-reading experiences and permit more effective addition of new features. ... and more features may be implemented in the future!
+Read [STYLE.md](STYLE.md) for coding conventions. Start at `src/browser/main.ts`.
+Browser controls and canvas setup live in `src/browser/`. Game state, scheduling,
+and [tuning defaults](src/game/config.ts) live in `src/game/`. The game still draws
+to canvas. Shapes and their behavior live in `src/entities/`, and swept collision
+queries and responses live in `src/physics/`.
 
-## Development conventions
+TypeScript is the only development package. Run `npm run build` to compile
+`src/` into `dist/`. Commit the generated JavaScript alongside source changes
+until GitHub Pages builds it automatically. Remove stale outputs when renaming
+or deleting modules. Use relative imports with a `.js` extension so the browser
+can load them directly.
 
-See [STYLE.md](STYLE.md) for the project coding standard. Gameplay defaults live in `js/breakout_config.js`.
+## Regression tests and benchmark
 
-## Regression tests
+Run `npm test` for all scenarios or `npm run benchmark` to measure physics at
+60, 120 and 180 Hz without rendering. Both commands build first. Node may print
+an experimental warning for VM modules. The [harness](tests/harness.js) loads the
+compiled modules into a fresh VM per fixture with seeded randomness, a fake
+animation clock and a mock canvas.
 
-With Node.js 22 or newer, run `node --test tests/game.test.cjs` from the repository root. No package installation is required. Tests execute the same browser scripts in an isolated VM with a deterministic random seed, fake animation clock and mocked canvas. They cover engine behavior, not real browser layout, pointer events or pixel rendering.
+Tests are grouped under `tests/game/`, `tests/physics/` and `tests/rendering/`.
+To run one file after building, use
+`node --experimental-vm-modules --test tests/physics/power-up-motion.test.js`.
 
-Run `node benchmarks/physics.cjs` to compare physics update times and brick hits at 60, 120, and 180 Hz using a deterministic Node fixture. The benchmark excludes rendering.
+For browser checks, launch with Space, steer with the arrows, toggle pause with P,
+then start a new game with N. Click the canvas to check pointer launch and steering.
