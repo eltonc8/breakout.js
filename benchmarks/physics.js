@@ -1,16 +1,16 @@
-const assert = require('node:assert/strict');
-const { performance } = require('node:perf_hooks');
-const { createGame } = require('../tests/harness.cjs');
+import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
+import { createGame } from '../tests/harness.js';
 
 const rates = [60, 120, 180];
 const sampleCount = 7;
 const simulatedSeconds = 40;
 
-function measure(physicsHz) {
-  const { B, game } = createGame({ physicsHz, difficulty: 2 });
+async function measure(physicsHz) {
+  const { CircularElement, createBrickField, game } = await createGame({ physicsHz, difficulty: 2 });
   game.pauseSimulation();
-  const field = B.createBrickField();
-  const ball = new B.CircularElement({ speed: 400 });
+  const field = createBrickField();
+  const ball = new CircularElement({ speed: 400 });
 
   function sample() {
     let hits = 0;
@@ -48,4 +48,6 @@ function measure(physicsHz) {
   };
 }
 
-console.table(rates.map(measure));
+const results = [];
+for (const rate of rates) results.push(await measure(rate));
+console.table(results);

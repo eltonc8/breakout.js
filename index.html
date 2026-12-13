@@ -67,23 +67,6 @@
       </div>
     </aside>
   </main>
-  <script src="js/breakout_config.js"></script>
-  <script src="js/breakout_utils.js"></script>
-  <script src="js/breakout_circular_element.js"></script>
-  <script src="js/breakout_power_up.js"></script>
-  <script src="js/breakout_rect_element.js"></script>
-  <script src="js/breakout_paddle.js"></script>
-  <script src="js/breakout_brick.js"></script>
-  <script src="js/breakout_collision.js"></script>
-  <script src="js/breakout.js"></script>
-  <script src="js/view_controller.js"></script>
-  <script src="js/tabs_controller.js"></script>
-  <script>
-  window.canvas = document.getElementById("breakout");
-  window.ctx = canvas.getContext("2d");
-  window.view = new Breakout.View();
-  window.tabs = new Breakout.Tabs();
-  setTimeout(() => document.querySelector(".initialize")?.classList.remove("initialize"), 1000);
-  </script>
+  <script type="module" src="./dist/browser/main.js"></script>
 </body>
 </html>

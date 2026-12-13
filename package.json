@@ -1,0 +1,15 @@
+{
+  "name": "breakout",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "test": "npm run build && node --experimental-vm-modules --test tests/*/*.test.js",
+    "benchmark": "npm run build && node --experimental-vm-modules benchmarks/physics.js",
+    "start": "npm run build && python3 -m http.server 8000 --bind 127.0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
