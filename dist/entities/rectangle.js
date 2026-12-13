@@ -1,4 +1,3 @@
-import { ctx } from '../browser/canvas.js';
 export class RectElement {
     x;
     y;
@@ -24,12 +23,5 @@ export class RectElement {
         // Preserve the upward impulse when the center lies inside the rectangle.
         ball.collide(dx, dy, this.dx, dx === 0 && dy === 0 ? -10 : 0);
         return true;
-    }
-    draw(pose = this) {
-        ctx.beginPath();
-        ctx.rect(pose.x, pose.y, pose.width, this.height);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.closePath();
     }
 }

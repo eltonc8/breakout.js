@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { createGame } from '../harness.js';
 import { near } from '../helpers/assertions.js';
 
-test('new games and invalid rate options default to 60 Hz', async () => {
+test('new games and invalid rate options default to 60 Hz', () => {
   for (const options of [{}, { physicsHz: 0 }, { physicsHz: NaN }]) {
-    const { game } = await createGame(options);
+    const { game } = createGame(options);
     near(game.runtimeOptions.stepDurationMs, 1000 / 60);
   }
 });
 
-test('configuration provides immutable gameplay defaults', async () => {
-  const { CONFIG, PowerUp, game } = await createGame();
+test('configuration provides immutable gameplay defaults', () => {
+  const { CONFIG, createPowerUp, game } = createGame();
 
   // A default game and newly created drop should use the shared tuning
   // values, while instance-specific overrides remain available.
@@ -20,7 +20,7 @@ test('configuration provides immutable gameplay defaults', async () => {
   assert.ok(Object.isFrozen(config.powerUp));
   near(game.runtimeOptions.stepDurationMs, 1000 / config.physics.updateRateHz);
   near(game.runtimeOptions.difficulty, config.game.initialDifficulty);
-  const drop = new PowerUp();
+  const drop = createPowerUp();
   near(drop.gravity, config.powerUp.gravityPxPerSecondSquared);
   near(drop.dy, config.powerUp.initialDownwardSpeedPxPerSecond);
 });

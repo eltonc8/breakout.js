@@ -1,3 +1,8 @@
+/** Logical playfield dimensions in pixels. */
+export interface Playfield {
+  readonly width: number;
+  readonly height: number;
+}
 export interface RuntimeOptions {
   stepDurationMs: number;
   elapsedSimulationMs: number;

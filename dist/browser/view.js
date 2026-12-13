@@ -1,5 +1,11 @@
 import { Game } from '../game/game.js';
-import { canvas } from './canvas.js';
+import { GameLoop } from '../game/game-loop.js';
+import { canvas, ctx } from './canvas.js';
+import { drawGame } from './renderer.js';
+const frames = {
+    request: callback => window.requestAnimationFrame(callback),
+    cancel: handle => window.cancelAnimationFrame(handle),
+};
 export class View {
     static keyCodes = Object.freeze({
         Space: 32,
@@ -10,7 +16,7 @@ export class View {
         KeyN: 78,
         KeyP: 80,
     });
-    game;
+    loop;
     pauseButton;
     status;
     constructor() {
@@ -24,7 +30,7 @@ export class View {
         this.registerPointerControls();
         this.registerKeyboardControls();
         this.registerPageLifecycleHandlers();
-        this.game = this.createGame();
+        this.loop = this.createLoop();
     }
     registerButtonControls() {
         document.querySelector('.buttons')?.addEventListener('click', event => {
@@ -67,56 +73,63 @@ export class View {
         document.addEventListener('keyup', event => {
             const code = View.keyCodes[event.code];
             if (code === 37 || code === 39)
-                this.game.keyUpCodeHandler(code);
+                this.loop.game.stopSteeringPaddle();
         });
     }
     registerPageLifecycleHandlers() {
         window.addEventListener('blur', () => {
-            this.game.releasePlayerControls();
+            this.loop.game.releasePlayerControls();
         });
         document.addEventListener('visibilitychange', () => {
-            this.game.resetSimulationClock();
+            this.loop.resetClock();
         });
     }
     handleCode(code) {
         if (code === 78) {
-            this.game.pauseSimulation();
-            this.game = this.createGame();
+            this.loop.pause();
+            this.loop = this.createLoop();
         }
         else if (code === 80)
             this.pauseToggle();
-        else if (this.game.running)
-            this.game.keyDownCodeHandler(code);
+        else if (this.loop.running) {
+            const game = this.loop.game;
+            if (code === 32)
+                game.requestLaunch();
+            else if (code === 37 || code === 39)
+                game.steerPaddle(code === 37 ? -1 : 1);
+            else if (code === 68 || code === 70)
+                game.adjustGameSpeedMultiplier(code - 69);
+        }
     }
     mouseMoveHandler(event) {
         const rect = canvas.getBoundingClientRect();
-        if (rect.width && this.game.running) {
+        if (rect.width && this.loop.running) {
             const x = ((event.clientX - rect.left) * canvas.width) / rect.width;
-            this.game.mouseMoveHandler(Math.max(0, Math.min(canvas.width, x)));
+            this.loop.game.targetPaddle(Math.max(0, Math.min(canvas.width, x)));
         }
     }
-    createGame() {
+    createLoop() {
         this.pauseButton.disabled = false;
         this.pauseButton.textContent = 'Pause [P]';
         this.status.textContent = 'New game';
-        return new Game({
-            onEnd: won => {
-                this.pauseButton.textContent = 'Game finished';
-                this.pauseButton.disabled = true;
-                this.status.textContent = won ? 'You won!' : 'Game over';
-            },
+        const loop = new GameLoop(new Game(canvas), frames, (game, fraction) => drawGame(ctx, game, fraction), won => {
+            this.pauseButton.textContent = 'Game finished';
+            this.pauseButton.disabled = true;
+            this.status.textContent = won ? 'You won!' : 'Game over';
         });
+        loop.resume();
+        return loop;
     }
     pauseToggle() {
-        if (this.game.result !== null)
+        if (this.loop.game.result !== null)
             return;
-        if (this.game.running) {
-            this.game.pauseSimulation();
+        if (this.loop.running) {
+            this.loop.pause();
             this.pauseButton.textContent = 'Resume [P]';
             this.status.textContent = 'Paused';
         }
         else {
-            this.game.resumeSimulation();
+            this.loop.resume();
             this.pauseButton.textContent = 'Pause [P]';
             this.status.textContent = 'Resumed';
         }

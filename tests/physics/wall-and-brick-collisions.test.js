@@ -14,9 +14,9 @@ test('ball bounces at each solid wall', async () => {
   ];
 
   for (const { wall, x, y, dx, dy, component, sign } of scenarios) {
-    const { CircularElement, game } = await createGame();
+    const { createBall, game } = createGame();
     game.paddle.ball = null;
-    const ball = new CircularElement({ x, y, dx, dy });
+    const ball = createBall({ x, y, dx, dy });
     game.balls.push(ball);
 
     // Advance through the contact. Only the direction and finite position
@@ -28,17 +28,17 @@ test('ball bounces at each solid wall', async () => {
 });
 
 test('brick hit reflects ball, removes brick and increments score', async () => {
-  const { Brick, CircularElement, game } = await createGame();
+  const { Brick, createBall, game } = createGame();
 
   // Isolate one target brick with a power-up, plus another brick elsewhere
   // to prevent the level from ending as soon as the target is destroyed.
   const brick = new Brick({ x: 250, y: 100, width: 40, height: 10 });
-  brick.addPowerUps({ degree: 120 });
+  game.attachPowerUp(brick, { degree: 120 });
   game.bricks = [brick, new Brick({ x: 30, y: 30, width: 40 })];
 
   // Approach the underside of the target vertically with an active ball.
   game.paddle.ball = null;
-  const ball = new CircularElement({ x: 270, y: 115.1, dx: 0, dy: -200 });
+  const ball = createBall({ x: 270, y: 115.1, dx: 0, dy: -200 });
   game.balls.push(ball);
   game.update();
 
@@ -51,8 +51,8 @@ test('brick hit reflects ball, removes brick and increments score', async () => 
 });
 
 test('wall contact reflects at the boundary and uses the rest of the step', async () => {
-  const { CircularElement, game } = await createGame({ physicsHz: 180 });
-  const ball = new CircularElement({ x: 7, y: 200, dx: -1000, dy: 0 });
+  const { createBall, game } = createGame({ physicsHz: 180 });
+  const ball = createBall({ x: 7, y: 200, dx: -1000, dy: 0 });
   game.balls.push(ball);
 
   // The step covers five pixels. It takes two to reach the left wall,
@@ -65,8 +65,8 @@ test('wall contact reflects at the boundary and uses the rest of the step', asyn
 });
 
 test('simultaneous wall contacts reflect both velocity components', async () => {
-  const { CircularElement, game } = await createGame({ physicsHz: 180 });
-  const ball = new CircularElement({ x: 7, y: 9, dx: -1000, dy: -2000 });
+  const { createBall, game } = createGame({ physicsHz: 180 });
+  const ball = createBall({ x: 7, y: 9, dx: -1000, dy: -2000 });
   game.balls.push(ball);
 
   // Both walls are reached two milliseconds into the step. The
@@ -81,10 +81,10 @@ test('simultaneous wall contacts reflect both velocity components', async () => 
 
 test('a fast ball hits a brick even when both step endpoints are clear', async () => {
   for (const continuousCollisions of [true, false]) {
-    const { Brick, CircularElement, game } = await createGame({ continuousCollisions, physicsHz: 180 });
+    const { Brick, createBall, game } = createGame({ continuousCollisions, physicsHz: 180 });
     const brick = new Brick({ x: 250, y: 100, width: 40, height: 10 });
     game.bricks = [brick, new Brick({ x: 30, y: 30 })];
-    const ball = new CircularElement({ x: 270, y: 120, dx: 0, dy: -6000 });
+    const ball = createBall({ x: 270, y: 120, dx: 0, dy: -6000 });
     game.balls.push(ball);
 
     // The original step travels 30 pixels and ends at y=90, past the
@@ -99,9 +99,9 @@ test('a fast ball hits a brick even when both step endpoints are clear', async (
 });
 
 test('a glancing brick hit reflects around the rounded corner normal', async () => {
-  const { Brick, CircularElement, game } = await createGame({ physicsHz: 180 });
+  const { Brick, createBall, game } = createGame({ physicsHz: 180 });
   game.bricks = [new Brick({ x: 250, y: 100, width: 40, height: 10 })];
-  const ball = new CircularElement({ x: 244, y: 96, dx: 1000, dy: 0 });
+  const ball = createBall({ x: 244, y: 96, dx: 1000, dy: 0 });
   game.balls.push(ball);
 
   // The center first reaches (247, 96), three pixels left and four
@@ -126,9 +126,9 @@ test('a corner near miss and an exact tangent leave the brick intact', async () 
   ];
 
   for (const { endX, endY, ...trajectory } of scenarios) {
-    const { Brick, CircularElement, game } = await createGame({ physicsHz: 180 });
+    const { Brick, createBall, game } = createGame({ physicsHz: 180 });
     game.bricks = [new Brick({ x: 250, y: 100, width: 40, height: 10 })];
-    const ball = new CircularElement(trajectory);
+    const ball = createBall(trajectory);
     game.balls.push(ball);
     game.update();
 
@@ -141,11 +141,11 @@ test('a corner near miss and an exact tangent leave the brick intact', async () 
 });
 
 test('wall and brick impacts are resolved in order within one step', async () => {
-  const { Brick, CircularElement, game } = await createGame({ physicsHz: 180 });
+  const { Brick, createBall, game } = createGame({ physicsHz: 180 });
   const brick = new Brick({ x: 25, y: 100, width: 20, height: 10 });
-  brick.addPowerUps({ degree: 120 });
+  game.attachPowerUp(brick, { degree: 120 });
   game.bricks = [brick, new Brick({ x: 100, y: 30 })];
-  const ball = new CircularElement({ x: 15, y: 105, dx: -10000, dy: 0 });
+  const ball = createBall({ x: 15, y: 105, dx: -10000, dy: 0 });
   game.balls.push(ball);
 
   // The 50-pixel path goes left to x=5, right to the brick at x=20,
@@ -164,12 +164,12 @@ test('wall and brick impacts are resolved in order within one step', async () =>
 });
 
 test('a brick shared by two trajectories is removed and scored once', async () => {
-  const { Brick, CircularElement, game } = await createGame({ physicsHz: 180 });
+  const { Brick, createBall, game } = createGame({ physicsHz: 180 });
   const brick = new Brick({ x: 250, y: 100, width: 40, height: 10 });
-  brick.addPowerUps({ degree: 120 });
+  game.attachPowerUp(brick, { degree: 120 });
   game.bricks = [brick, new Brick({ x: 30, y: 30 })];
-  const first = new CircularElement({ x: 265, y: 120, dx: 0, dy: -6000 });
-  const second = new CircularElement({ x: 275, y: 130, dx: 0, dy: -6000 });
+  const first = createBall({ x: 265, y: 120, dx: 0, dy: -6000 });
+  const second = createBall({ x: 275, y: 130, dx: 0, dy: -6000 });
   game.balls.push(first, second);
 
   // Both paths pass through the original brick location. Only the
@@ -184,9 +184,9 @@ test('a brick shared by two trajectories is removed and scored once', async () =
 });
 
 test('initial brick overlap recovers a finite position even at zero speed', async () => {
-  const { Brick, CircularElement, game } = await createGame();
+  const { Brick, createBall, game } = createGame();
   game.bricks = [new Brick({ x: 250, y: 100, width: 40, height: 10 })];
-  const ball = new CircularElement({ x: 270, y: 108, dx: 0, dy: 0 });
+  const ball = createBall({ x: 270, y: 108, dx: 0, dy: 0 });
   game.balls.push(ball);
 
   // The ball begins inside the rectangle, so the nearest point on the
@@ -204,13 +204,13 @@ test('splitting a static collision trajectory into smaller steps gives the same 
   async function simulate(stepCount) {
     // At difficulty 2, scoring still occurs but no longer increases
     // travel speed. That isolates timestep effects from gameplay tuning.
-    const { Brick, CircularElement, game } = await createGame({ difficulty: 2, physicsHz: 180 });
+    const { Brick, createBall, game } = createGame({ difficulty: 2, physicsHz: 180 });
     game.runtimeOptions.stepDurationMs /= stepCount;
     game.bricks = [
       new Brick({ x: 42, y: 100, width: 20, height: 10 }),
       new Brick({ x: 100, y: 30 })
     ];
-    const ball = new CircularElement({ x: 15, y: 105, dx: -8100, dy: 0 });
+    const ball = createBall({ x: 15, y: 105, dx: -8100, dy: 0 });
     game.balls.push(ball);
 
     for (let i = 0; i < stepCount; i++) game.update();
@@ -231,12 +231,12 @@ test('splitting a static collision trajectory into smaller steps gives the same 
 
 test('60 Hz preserves the swept wall and brick trajectory over equal game time', async () => {
   async function simulate(physicsHz) {
-    const { Brick, CircularElement, game } = await createGame({ physicsHz, difficulty: 2 });
+    const { Brick, createBall, game } = createGame({ physicsHz, difficulty: 2 });
     game.bricks = [
       new Brick({ x: 42, y: 100, width: 20, height: 10 }),
       new Brick({ x: 100, y: 30 })
     ];
-    const ball = new CircularElement({ x: 15, y: 105, dx: -8100, dy: 0 });
+    const ball = createBall({ x: 15, y: 105, dx: -8100, dy: 0 });
     game.balls.push(ball);
     simulateDuration(game, 1000 / 60);
     return { ball, score: game.score };

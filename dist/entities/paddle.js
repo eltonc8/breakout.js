@@ -1,18 +1,17 @@
 import { CONFIG } from '../game/config.js';
 import { RectElement } from './rectangle.js';
-import { CircularElement } from './circle.js';
-import { hex, movementSecondsForStep } from '../game/utils.js';
-import { canvas } from '../browser/canvas.js';
+import { movementSecondsForStep } from '../game/utils.js';
 export class Paddle extends RectElement {
+    field;
     ball = null;
     thrust;
     baseWidth;
     extendedUntil;
     mouseTarget = 0;
-    constructor(input = {}) {
+    constructor(field, input = {}) {
         const options = {
-            x: (canvas.width - 30) * 0.5,
-            y: canvas.height * 0.9,
+            x: (field.width - 30) * 0.5,
+            y: field.height * 0.9,
             color: '#00F',
             dx: 0,
             width: CONFIG.paddle.widthPx,
@@ -20,26 +19,14 @@ export class Paddle extends RectElement {
             ...input,
         };
         super(options);
+        this.field = field;
         this.thrust = 0;
         this.baseWidth = this.width;
         this.extendedUntil = null;
     }
     checkWallCollision() {
-        if ((this.dx < 0 && this.x <= 0) || (this.dx > 0 && this.x + this.width >= canvas.width)) {
+        if ((this.dx < 0 && this.x <= 0) || (this.dx > 0 && this.x + this.width >= this.field.width)) {
             this.dx = 0;
-        }
-    }
-    drawLaunchGuide(pose) {
-        if (!this.ball)
-            return;
-        this.ball.draw(pose);
-        for (let i = 2; i < 5; i++) {
-            new CircularElement({
-                color: '#00' + hex(360 - 50 * i) + '00',
-                radius: i,
-                x: pose.x + pose.dx * 15 * i,
-                y: pose.y + pose.dy * 15 * i,
-            }).draw();
         }
     }
     updateLoadedBallPositionAndAim(elapsed) {
@@ -70,20 +57,15 @@ export class Paddle extends RectElement {
             this.extendedUntil = null;
         }
     }
-    draw(pose = this, launchPose = this.ball) {
-        super.draw(pose);
-        if (launchPose)
-            this.drawLaunchGuide(launchPose);
+    steer(direction) {
+        this.clearPointerTarget();
+        this.thrust = direction;
     }
-    keyDownCodeHandler(keyCode) {
-        // left keyCode === 37; right keyCode === 39
-        this.mouseTarget = 0;
-        if (keyCode === 37 || keyCode === 39) {
-            this.thrust = keyCode - 38;
-        }
-    }
-    keyUpCodeHandler(keyCode) {
+    stopSteering() {
         this.thrust = 0;
+    }
+    clearPointerTarget() {
+        this.mouseTarget = 0;
     }
     move(runtimeOptions) {
         const movementSeconds = movementSecondsForStep(runtimeOptions);
@@ -101,15 +83,15 @@ export class Paddle extends RectElement {
         for (let step = 0; step < substeps; step++) {
             this.integratePaddleVelocity(secondsPerSubstep);
             this.x += this.dx * secondsPerSubstep;
-            this.x = Math.max(0, Math.min(canvas.width - this.width, this.x));
+            this.x = Math.max(0, Math.min(this.field.width - this.width, this.x));
             this.checkWallCollision();
         }
     }
     releaseControls() {
-        this.thrust = 0;
-        this.mouseTarget = 0;
+        this.stopSteering();
+        this.clearPointerTarget();
     }
-    mouseMoveHandler(relativeX) {
+    targetPosition(relativeX) {
         this.mouseTarget = Math.max(0.1, relativeX);
     }
     integratePaddleVelocity(movementSeconds) {

@@ -4,16 +4,16 @@ import { createGame } from '../harness.js';
 import { simulateDuration } from '../helpers/fixtures.js';
 import { near } from '../helpers/assertions.js';
 
-test('released power-ups receive difficulty-scaled variation in initial downward speed', async () => {
+test('released power-ups receive difficulty-scaled variation in initial downward speed', () => {
   for (const difficulty of [0.9, 1, 2]) {
-    const { Brick, game } = await createGame({ difficulty });
+    const { Brick, game } = createGame({ difficulty });
     const releaseVelocities = [];
 
     // Create several identical drops, then release them at the current
     // difficulty. The seeded test environment makes the random sequence repeatable.
     for (let i = 0; i < 20; i++) {
       const brick = new Brick({ x: 250, y: 100 });
-      brick.addPowerUps({ degree: 120 });
+      game.attachPowerUp(brick, { degree: 120 });
       game.runtimeOptions.difficulty = difficulty;
       game.recordBrickHits([brick]);
       releaseVelocities.push(brick.powerUp.dy);
@@ -28,10 +28,10 @@ test('released power-ups receive difficulty-scaled variation in initial downward
   }
 });
 
-test('gravity gives the same exact falling trajectory at 60, 120 and 180 Hz', async () => {
+test('gravity gives the same exact falling trajectory at 60, 120 and 180 Hz', () => {
   for (const physicsHz of [60, 120, 180]) {
-    const { PowerUp, game } = await createGame({ physicsHz, difficulty: 1 });
-    const drop = new PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+    const { createPowerUp, game } = createGame({ physicsHz, difficulty: 1 });
+    const drop = createPowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
     game.powerUps.push(drop);
 
     // After two movement seconds, the drop has fallen 100 pixels from
@@ -43,9 +43,9 @@ test('gravity gives the same exact falling trajectory at 60, 120 and 180 Hz', as
   }
 });
 
-test('difficulty scales movement time without changing gravitational integration', async () => {
-  const { PowerUp, game } = await createGame({ physicsHz: 60, difficulty: 2 });
-  const drop = new PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+test('difficulty scales movement time without changing gravitational integration', () => {
+  const { createPowerUp, game } = createGame({ physicsHz: 60, difficulty: 2 });
+  const drop = createPowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
   game.powerUps.push(drop);
 
   // One active game second at twice the movement rate is two movement seconds.
@@ -54,9 +54,9 @@ test('difficulty scales movement time without changing gravitational integration
   near(drop.dy, 150);
 });
 
-test('predicting a power-up position does not mutate its physical state', async () => {
-  const { PowerUp } = await createGame();
-  const drop = new PowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
+test('predicting a power-up position does not mutate its physical state', () => {
+  const { createPowerUp } = createGame();
+  const drop = createPowerUp({ x: 100, y: 50, dy: 50, gravity: 50 });
 
   // The collision query and movement integration share the same equation.
   // Querying a future position must not move or accelerate the actual drop.

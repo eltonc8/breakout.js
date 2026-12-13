@@ -7,10 +7,10 @@ export class PowerUp extends CircularElement {
     degree;
     gravity;
     initialSpeedVariation;
-    constructor(input = {}) {
+    constructor(field, input = {}, random = Math.random) {
         const fixedAngleRadians = ((input.degree ?? 0) * Math.PI) / 180;
         const options = {
-            degree: Math.floor(Math.random() * 360),
+            degree: Math.floor(random() * 360),
             dx: 0,
             dy: CONFIG.powerUp.initialDownwardSpeedPxPerSecond, // Base downward release speed, in pixels per second.
             gravity: CONFIG.powerUp.gravityPxPerSecondSquared, // Downward acceleration, in pixels per second squared.
@@ -18,7 +18,7 @@ export class PowerUp extends CircularElement {
             radius: 5,
             ...input,
         };
-        super(options);
+        super(field, options);
         this.fixedAngleRadians = fixedAngleRadians;
         this.colorAnimationTick = -1;
         this.degree = options.degree;
@@ -32,8 +32,8 @@ export class PowerUp extends CircularElement {
      * distribution, not its midpoint. The existing movement clock
      * separately scales travel by difficulty.
      */
-    initializeReleaseVelocity(difficulty) {
-        const randomFraction = 2 * Math.random() - 1;
+    initializeReleaseVelocity(difficulty, random) {
+        const randomFraction = 2 * random() - 1;
         const velocityOffset = randomFraction * this.initialSpeedVariation * difficulty;
         this.dy += velocityOffset;
     }

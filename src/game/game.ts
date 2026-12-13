@@ -1,11 +1,11 @@
-import {canvas, ctx} from '../browser/canvas.js';
 import {CONFIG} from './config.js';
 import {CircularElement} from '../entities/circle.js';
 import {Paddle} from '../entities/paddle.js';
 import {createBrickField, type Brick} from '../entities/brick.js';
-import type {PowerUp} from '../entities/power-up.js';
+import type {PowerUp, PowerUpOptions} from '../entities/power-up.js';
 import {shuffle, movementSecondsForStep} from './utils.js';
-import type {RuntimeOptions, RenderSample, Position, TimedPosition} from './types.js';
+import type {Playfield, RuntimeOptions, RenderSample} from './types.js';
+import type {GameRenderState, PaddleView, CircleView, RenderSampleView} from './render-state.js';
 import {
   advanceBallWithCollisions,
   powerUpTouchesPaddle,
@@ -22,14 +22,15 @@ interface GameOptions {
   continuousCollisions: boolean;
   physicsHz: number;
   difficulty: number;
-  onEnd: (won: boolean) => void;
+  random: () => number;
 }
 const {physics, game: rules, powerUp} = CONFIG;
 
 // Simulation time is measured in milliseconds; physical velocities
 // use pixels per movement second, scaled by difficulty and speed.
 
-export class Game {
+/** Advances gameplay in fixed steps when called by its host. */
+export class Game implements GameRenderState {
   lives: number;
   paddle: Paddle;
   bricks: Brick[];
@@ -38,21 +39,17 @@ export class Game {
   score: number;
   continuousCollisions: boolean;
   readonly runtimeOptions: RuntimeOptions;
-  private readonly renderHistory = new Map<Paddle | CircularElement, RenderSample>();
-  running = false;
-  private scheduler: number | null = null;
-  private lastTimestamp: number | null = null;
-  private accumulator = 0;
+  private readonly renderHistory = new Map<PaddleView | CircleView, RenderSample>();
   private animationAccumulator = 0;
   result: boolean | null = null;
   pendingLaunch: number | null = null;
-  private readonly onEnd: (won: boolean) => void;
-  private readonly onFrame: FrameRequestCallback;
+  private readonly random: () => number;
 
-  constructor(options: Partial<GameOptions> = {}) {
+  constructor(readonly field: Playfield, options: Partial<GameOptions> = {}) {
+    this.random = options.random ?? Math.random;
     this.lives = options.lives ?? rules.initialLives;
-    this.paddle = options.paddle ?? new Paddle();
-    this.bricks = options.bricks ?? createBrickField();
+    this.paddle = options.paddle ?? new Paddle(field);
+    this.bricks = options.bricks ?? createBrickField(field);
     this.balls = options.balls ?? [];
     this.powerUps = options.powerUps ?? [];
     this.score = options.score ?? 0;
@@ -69,21 +66,27 @@ export class Game {
       difficulty: options.difficulty || rules.initialDifficulty,
     };
 
-    this.onEnd = options.onEnd || (() => {});
-    this.onFrame = this.frame.bind(this);
     this.addPowerUps();
     this.update();
-    this.resumeSimulation();
   }
 
   addPowerUps() {
-    this.bricks = shuffle(this.bricks);
+    this.bricks = shuffle(this.bricks, this.random);
     for (let i = 0; i < this.bricks.length / rules.bricksPerPowerUp; i++) {
       const selectedBrick = this.bricks.pop();
       if (!selectedBrick) break;
-      selectedBrick.addPowerUps({degree: 120 * (i % 4)});
+      this.attachPowerUp(selectedBrick, {degree: 120 * (i % 4)});
       this.bricks.unshift(selectedBrick);
     }
+  }
+
+  attachPowerUp(brick: Brick, options: PowerUpOptions) {
+    brick.attachPowerUp(this.field, options, this.random);
+  }
+
+  requestLaunch() {
+    if (this.paddle.ball) this.launchLoadedBall();
+    else this.paddle.clearPointerTarget();
   }
 
   launchLoadedBall() {
@@ -96,7 +99,7 @@ export class Game {
   }
 
   prepareBallForLaunch() {
-    this.paddle.ball = new CircularElement();
+    this.paddle.ball = new CircularElement(this.field);
     this.paddle.updateLoadedBallPositionAndAim(this.runtimeOptions.elapsedSimulationMs);
   }
 
@@ -110,15 +113,14 @@ export class Game {
   finish(won: boolean) {
     this.result = won;
     this.pendingLaunch = null;
-    this.pauseSimulation();
-    this.onEnd(won);
+    this.clearRenderHistory();
   }
 
   recordBrickHits(bricks: Brick[]) {
     if (!bricks.length) return;
     for (const brick of bricks) {
       if (brick.powerUp) {
-        brick.powerUp.initializeReleaseVelocity(this.runtimeOptions.difficulty);
+        brick.powerUp.initializeReleaseVelocity(this.runtimeOptions.difficulty, this.random);
         this.powerUps.push(brick.powerUp);
       }
     }
@@ -162,10 +164,10 @@ export class Game {
 
   resolveLostObjectsAndLives() {
     this.powerUps = this.powerUps.filter(
-      powerUp => powerUp.y <= canvas.height + powerUp.radius,
+      powerUp => powerUp.y <= this.field.height + powerUp.radius,
     );
     if (this.balls.length || this.paddle.ball) {
-      const deadBalls = this.balls.filter(ball => ball.y > canvas.height);
+      const deadBalls = this.balls.filter(ball => ball.y > this.field.height);
       this.removeItemsFrom(deadBalls, this.balls);
     } else if (this.lives) {
       this.runtimeOptions.speedMultiplier = rules.minSpeedMultiplier;
@@ -180,7 +182,7 @@ export class Game {
 
   // Store only moving objects. Static bricks and removed objects do not
   // need render history. A new object is drawn at its actual position.
-  captureRenderHistory() {
+  private captureRenderHistory() {
     this.renderHistory.clear();
     const paddle = this.paddle;
     this.renderHistory.set(paddle, {x: paddle.x, y: paddle.y, width: paddle.width});
@@ -193,76 +195,8 @@ export class Game {
     }
   }
 
-  // Interpolate only presentation coordinates, never the physical state.
-  interpolatedPose(object: Paddle | CircularElement, fraction: number): RenderSample {
-    const previous = this.renderHistory.get(object);
-    if (!previous || fraction === 1) return object;
-    if (previous.path && previous.duration !== undefined) {
-      return this.positionAlongPath(previous.path, fraction * previous.duration);
-    }
-    const blend = (start: number, end: number) => start + (end - start) * fraction;
-    const pose: RenderSample = {x: blend(previous.x, object.x), y: blend(previous.y, object.y)};
-    if ('width' in object && previous.width !== undefined)
-      pose.width = blend(previous.width, object.width);
-    if ('dy' in object && previous.dx !== undefined && previous.dy !== undefined) {
-      pose.dx = blend(previous.dx, object.dx);
-      pose.dy = blend(previous.dy, object.dy);
-    }
-    return pose;
-  }
-
-  // Use the segment containing the display time to preserve intermediate bounces.
-  private positionAlongPath(path: TimedPosition[], time: number): Position {
-    for (let i = 1; i < path.length; i++) {
-      if (time <= path[i].time) {
-        const start = path[i - 1],
-          end = path[i];
-        const ratio =
-          end.time === start.time ? 1 : (time - start.time) / (end.time - start.time);
-        return {x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio};
-      }
-    }
-    return path[path.length - 1];
-  }
-
-  draw(fraction = 1) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (const brick of this.bricks) brick.draw();
-
-    const paddle = this.paddle;
-    const {x, y, width = paddle.width} = this.interpolatedPose(paddle, fraction);
-    const paddlePose = {x, y, width};
-    // Derive the loaded ball's position from the displayed paddle so it
-    // stays attached even when a new ball appears or the paddle grows.
-    const loadedBall = paddle.ball;
-    const aim = loadedBall && this.interpolatedPose(loadedBall, fraction);
-    const launchPose =
-      loadedBall && aim
-        ? {
-            dx: aim.dx ?? loadedBall.dx,
-            dy: aim.dy ?? loadedBall.dy,
-            x: paddlePose.x + paddlePose.width / 2,
-            y: paddlePose.y - loadedBall.radius * 2,
-          }
-        : null;
-    paddle.draw(paddlePose, launchPose);
-
-    for (const object of this.getActiveBallsAndPowerUps()) {
-      object.draw(this.interpolatedPose(object, fraction));
-    }
-    this.drawStats();
-    if (this.result !== null) this.gameEnd(this.result);
-  }
-
-  drawStats() {
-    ctx.font = '16px Arial';
-    ctx.fillStyle = '#FF0';
-    ctx.fillText('Score: ' + this.score, 8, 20);
-    ctx.fillText('Lives: ' + this.lives, 100, 20);
-    if (this.runtimeOptions.speedMultiplier !== 1) {
-      const factor = this.runtimeOptions.speedMultiplier.toFixed(2);
-      ctx.fillText('Accelerated by: ' + factor + 'x', 225, 20);
-    }
+  getRenderSample(object: PaddleView | CircleView): RenderSampleView | undefined {
+    return this.renderHistory.get(object);
   }
 
   // Advance by one fixed physics step, independent of display refresh.
@@ -305,60 +239,6 @@ export class Game {
     }
   }
 
-  frame(timestamp: number) {
-    if (!this.running) return;
-    this.scheduler = null;
-    if (this.lastTimestamp === null) {
-      this.lastTimestamp = timestamp;
-    } else {
-      // Bound catch-up to 100 ms after a stall.
-      const elapsed = Math.max(
-        0,
-        Math.min(physics.maxCatchUpMs, timestamp - this.lastTimestamp),
-      );
-      this.lastTimestamp = timestamp;
-      this.accumulator += elapsed;
-      const step = this.runtimeOptions.stepDurationMs;
-      while (this.accumulator + 1e-7 >= step && this.result === null) {
-        this.update();
-        this.accumulator = Math.max(0, this.accumulator - step);
-      }
-    }
-    // The accumulator is the fraction of the next physics step. Render
-    // between the two completed states, one step behind real time.
-    const fraction =
-      this.result !== null
-        ? 1
-        : Math.max(0, Math.min(1, this.accumulator / this.runtimeOptions.stepDurationMs));
-    this.draw(fraction);
-    if (this.running) this.scheduler = requestAnimationFrame(this.onFrame);
-  }
-
-  gameEnd(won: boolean) {
-    ctx.font = '16px Arial';
-    ctx.fillStyle = won ? '#0F0' : '#F00';
-    if (won) {
-      ctx.fillText('YOU WON!', 260, 300);
-    } else {
-      ctx.fillText('GAME OVER', 250, 300);
-    }
-  }
-
-  keyDownCodeHandler(keyCode: number) {
-    if (keyCode === 68 || keyCode === 70) {
-      //D or F
-      this.adjustGameSpeedMultiplier(keyCode - 69);
-    } else if (keyCode === 32 && this.paddle.ball) {
-      this.launchLoadedBall();
-    } else {
-      this.paddle.keyDownCodeHandler(keyCode);
-    }
-  }
-
-  keyUpCodeHandler(keyCode: number) {
-    this.paddle.keyUpCodeHandler(keyCode);
-  }
-
   /**
    * Advances active objects with a shared movement budget.
    *
@@ -399,7 +279,7 @@ export class Game {
         const hitBricks = advanceBallWithCollisions(
           ball,
           this.bricks,
-          canvas.width,
+          this.field.width,
           movementSeconds,
           paddleMotion,
           this.renderHistory.get(ball),
@@ -431,8 +311,16 @@ export class Game {
     };
   }
 
-  mouseMoveHandler(relativeX: number) {
-    this.paddle.mouseMoveHandler(relativeX);
+  steerPaddle(direction: -1 | 1) {
+    this.paddle.steer(direction);
+  }
+
+  stopSteeringPaddle() {
+    this.paddle.stopSteering();
+  }
+
+  targetPaddle(relativeX: number) {
+    this.paddle.targetPosition(relativeX);
   }
 
   removeItemsFrom<T>(items: T[], collection: T[]) {
@@ -444,31 +332,14 @@ export class Game {
     }
   }
 
-  /** Discards stale display time and interpolation history. */
-  resetSimulationClock() {
-    this.lastTimestamp = null;
-    this.accumulator = 0;
+  /** Discards interpolation history when the host's display clock resets. */
+  clearRenderHistory() {
     this.renderHistory.clear();
   }
 
   /** Releases held keyboard and pointer controls on focus loss. */
   releasePlayerControls() {
     this.paddle.releaseControls();
-  }
-
-  resumeSimulation() {
-    if (this.running || this.result !== null) return;
-    this.running = true;
-    this.resetSimulationClock();
-    this.scheduler = requestAnimationFrame(this.onFrame);
-  }
-
-  pauseSimulation() {
-    this.running = false;
-    if (this.scheduler !== null) cancelAnimationFrame(this.scheduler);
-    this.scheduler = null;
-    this.resetSimulationClock();
-    if (this.result === null) this.draw(); // Freeze at the authoritative state when paused.
   }
 
   adjustGameSpeedMultiplier(direction: number) {

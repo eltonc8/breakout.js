@@ -1,6 +1,6 @@
 import {RectElement, type RectOptions} from './rectangle.js';
 import {PowerUp, type PowerUpOptions} from './power-up.js';
-import {canvas} from '../browser/canvas.js';
+import type {Playfield} from '../game/types.js';
 import {hex} from '../game/utils.js';
 interface FieldOptions extends RectOptions {
   wallPadding: number;
@@ -20,12 +20,12 @@ export class Brick extends RectElement {
     super({x: 0, y: 0, dx: 0, width: 100, height: 10, color: '#0F0', ...options});
   }
 
-  addPowerUps(options: PowerUpOptions) {
-    this.powerUp = new PowerUp({
+  attachPowerUp(field: Playfield, options: PowerUpOptions, random: () => number) {
+    this.powerUp = new PowerUp(field, {
       ...options,
       x: this.x + this.width / 2,
       y: this.y + this.height / 2,
-    });
+    }, random);
   }
 
   animate() {
@@ -33,7 +33,7 @@ export class Brick extends RectElement {
   }
 }
 
-export function createBrickField(input: Partial<FieldOptions> = {}) {
+export function createBrickField(field: Playfield, input: Partial<FieldOptions> = {}) {
   const options: FieldOptions = {
     width: 0,
     wallPadding: 30,
@@ -46,7 +46,7 @@ export function createBrickField(input: Partial<FieldOptions> = {}) {
     ...input,
   };
   options.width =
-    canvas.width - 2 * options.wallPadding - (options.columnCount - 1) * options.brickPadding;
+    field.width - 2 * options.wallPadding - (options.columnCount - 1) * options.brickPadding;
   options.width = options.width / options.columnCount;
 
   for (let column = 0; column < options.columnCount; column++) {
