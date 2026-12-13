@@ -1,7 +1,7 @@
-import { canvas, ctx } from '../browser/canvas.js';
 import { CONFIG } from '../game/config.js';
 import { movementSecondsForStep } from '../game/utils.js';
 export class CircularElement {
+    field;
     x;
     y;
     dx;
@@ -9,10 +9,11 @@ export class CircularElement {
     radius;
     speed;
     color;
-    constructor(input = {}) {
+    constructor(field, input = {}) {
+        this.field = field;
         const options = {
-            x: canvas.width / 2,
-            y: canvas.height * 0.8,
+            x: field.width / 2,
+            y: field.height * 0.8,
             dx: 141,
             dy: 141,
             radius: 5,
@@ -27,18 +28,11 @@ export class CircularElement {
         this.radius = options.radius;
         this.speed = options.speed || CONFIG.ball.speedPxPerSecond;
     }
-    draw(pose = this) {
-        ctx.beginPath();
-        ctx.arc(pose.x, pose.y, this.radius, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.closePath();
-    }
     checkWallCollision() {
         if (this.x - this.radius < 0) {
             this.dx = Math.abs(this.dx);
         }
-        else if (this.x + this.radius > canvas.width) {
+        else if (this.x + this.radius > this.field.width) {
             this.dx = -Math.abs(this.dx);
         }
         if (this.y - this.radius < 0) {

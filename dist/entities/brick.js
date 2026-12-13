@@ -1,25 +1,24 @@
 import { RectElement } from './rectangle.js';
 import { PowerUp } from './power-up.js';
-import { canvas } from '../browser/canvas.js';
 import { hex } from '../game/utils.js';
 export class Brick extends RectElement {
     powerUp;
     constructor(options = {}) {
         super({ x: 0, y: 0, dx: 0, width: 100, height: 10, color: '#0F0', ...options });
     }
-    addPowerUps(options) {
-        this.powerUp = new PowerUp({
+    attachPowerUp(field, options, random) {
+        this.powerUp = new PowerUp(field, {
             ...options,
             x: this.x + this.width / 2,
             y: this.y + this.height / 2,
-        });
+        }, random);
     }
     animate() {
         if (this.powerUp)
             this.powerUp.updateAttachedBrickColor(this);
     }
 }
-export function createBrickField(input = {}) {
+export function createBrickField(field, input = {}) {
     const options = {
         width: 0,
         wallPadding: 30,
@@ -32,7 +31,7 @@ export function createBrickField(input = {}) {
         ...input,
     };
     options.width =
-        canvas.width - 2 * options.wallPadding - (options.columnCount - 1) * options.brickPadding;
+        field.width - 2 * options.wallPadding - (options.columnCount - 1) * options.brickPadding;
     options.width = options.width / options.columnCount;
     for (let column = 0; column < options.columnCount; column++) {
         for (let row = 0; row < options.rowCount; row++) {

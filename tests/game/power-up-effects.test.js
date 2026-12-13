@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../harness.js';
+import { createGame, createDisplayGame } from '../harness.js';
 import { simulateDuration } from '../helpers/fixtures.js';
 import { near } from '../helpers/assertions.js';
 
-test('catching a green power-up adds a life', async () => {
-  const { PowerUp, game } = await createGame();
+test('catching a green power-up adds a life', () => {
+  const { createPowerUp, game } = createGame();
   const paddle = game.paddle;
   const initialLives = game.lives;
 
   // Drop a green power-up immediately above the paddle so it will be caught.
-  game.powerUps.push(new PowerUp({
+  game.powerUps.push(createPowerUp({
     degree: 120,
     x: paddle.x + paddle.width / 2,
     y: paddle.y - 5.1
@@ -22,19 +22,19 @@ test('catching a green power-up adds a life', async () => {
   assert.equal(game.powerUps.length, 0);
 });
 
-test('missed power-ups are removed', async () => {
-  const { PowerUp, game } = await createGame();
+test('missed power-ups are removed', () => {
+  const { createPowerUp, game } = createGame();
 
   // A missed power-up has fallen entirely below the visible game area.
-  game.powerUps.push(new PowerUp({ y: 500 }));
+  game.powerUps.push(createPowerUp({ y: 500 }));
   game.update();
 
   // It should no longer occupy the active power-up collection.
   assert.equal(game.powerUps.length, 0);
 });
 
-test('extra ball launches after two seconds of active simulation', async () => {
-  const { game, advance, frame } = await createGame();
+test('extra ball launches after two seconds of active simulation', () => {
+  const { game, loop, advance, frame } = createDisplayGame();
   game.scheduleExtraBall();
   const loadedBall = game.paddle.ball;
 
@@ -44,19 +44,19 @@ test('extra ball launches after two seconds of active simulation', async () => {
 
   // Pause for several seconds of wall-clock time. No game time should pass.
   const elapsedBeforePause = game.runtimeOptions.elapsedSimulationMs;
-  game.pauseSimulation();
+  loop.pause();
   frame(9000);
   near(game.runtimeOptions.elapsedSimulationMs, elapsedBeforePause);
 
   // Resume and simulate the remaining second to reach the launch deadline.
-  game.resumeSimulation();
+  loop.resume();
   advance(1000, 60, 10000);
   assert.ok(game.balls.includes(loadedBall));
   assert.equal(game.pendingLaunch, null);
 });
 
-test('manual launch cancels pending automatic launch', async () => {
-  const { game } = await createGame();
+test('manual launch cancels pending automatic launch', () => {
+  const { game } = createGame();
   game.scheduleExtraBall();
 
   // The player launches manually before the automatic deadline arrives.
@@ -67,13 +67,13 @@ test('manual launch cancels pending automatic launch', async () => {
   assert.equal(game.balls.length, 1);
 });
 
-test('blue power-up doubles paddle width, refreshes and expires', async () => {
-  const { PowerUp, game } = await createGame();
+test('blue power-up doubles paddle width, refreshes and expires', () => {
+  const { createPowerUp, game } = createGame();
   const paddle = game.paddle;
   const originalWidth = paddle.width;
 
   // Catch a blue power-up and give the paddle time to grow gradually.
-  game.powerUps.push(new PowerUp({
+  game.powerUps.push(createPowerUp({
     degree: 240,
     x: paddle.x + paddle.width / 2,
     y: paddle.y - 5.1

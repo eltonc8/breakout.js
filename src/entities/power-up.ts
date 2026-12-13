@@ -1,5 +1,5 @@
 import {CONFIG} from '../game/config.js';
-import type {RuntimeOptions} from '../game/types.js';
+import type {Playfield, RuntimeOptions} from '../game/types.js';
 import {hex, movementSecondsForStep} from '../game/utils.js';
 import {CircularElement, type CircleOptions} from './circle.js';
 import type {Game} from '../game/game.js';
@@ -16,10 +16,10 @@ export class PowerUp extends CircularElement {
   gravity: number;
   initialSpeedVariation: number;
 
-  constructor(input: PowerUpOptions = {}) {
+  constructor(field: Playfield, input: PowerUpOptions = {}, random = Math.random) {
     const fixedAngleRadians = ((input.degree ?? 0) * Math.PI) / 180;
     const options = {
-      degree: Math.floor(Math.random() * 360),
+      degree: Math.floor(random() * 360),
       dx: 0,
       dy: CONFIG.powerUp.initialDownwardSpeedPxPerSecond, // Base downward release speed, in pixels per second.
       gravity: CONFIG.powerUp.gravityPxPerSecondSquared, // Downward acceleration, in pixels per second squared.
@@ -27,7 +27,7 @@ export class PowerUp extends CircularElement {
       radius: 5,
       ...input,
     };
-    super(options);
+    super(field, options);
     this.fixedAngleRadians = fixedAngleRadians;
     this.colorAnimationTick = -1;
     this.degree = options.degree;
@@ -42,8 +42,8 @@ export class PowerUp extends CircularElement {
    * distribution, not its midpoint. The existing movement clock
    * separately scales travel by difficulty.
    */
-  initializeReleaseVelocity(difficulty: number) {
-    const randomFraction = 2 * Math.random() - 1;
+  initializeReleaseVelocity(difficulty: number, random: () => number) {
+    const randomFraction = 2 * random() - 1;
     const velocityOffset = randomFraction * this.initialSpeedVariation * difficulty;
     this.dy += velocityOffset;
   }

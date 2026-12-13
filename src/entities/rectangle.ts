@@ -1,6 +1,4 @@
-import {ctx} from '../browser/canvas.js';
 import type {CircularElement} from './circle.js';
-import type {PaddlePose} from '../game/types.js';
 export interface RectOptions {
   x?: number;
   y?: number;
@@ -38,11 +36,4 @@ export class RectElement {
     return true;
   }
 
-  draw(pose: PaddlePose = this) {
-    ctx.beginPath();
-    ctx.rect(pose.x, pose.y, pose.width, this.height);
-    ctx.fillStyle = this.color;
-    ctx.fill();
-    ctx.closePath();
-  }
 }

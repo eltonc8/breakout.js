@@ -1,5 +1,4 @@
 // Browser key codes used by the existing game controller.
-const KEY = { LEFT: 37, RIGHT: 39, SPACE: 32, SLOWER: 68, FASTER: 70 };
 const CANVAS_WIDTH = 600;
 const CANVAS_HEIGHT = 400;
 
@@ -9,4 +8,4 @@ function simulateDuration(game, milliseconds) {
   for (let step = 0; step < steps; step++) game.update();
 }
 
-export { KEY, CANVAS_WIDTH, CANVAS_HEIGHT, simulateDuration };
+export { CANVAS_WIDTH, CANVAS_HEIGHT, simulateDuration };

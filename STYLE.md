@@ -12,7 +12,9 @@ an exception.
 
 - Separate physics, gameplay rules, rendering, input and scheduling.
 - Keep collision queries non-mutating and physical response explicit.
-- Rendering must not mutate authoritative simulation state.
+- Keep browser APIs outside the game, entities and collision modules.
+- Route browser input through game operations and give the loop an explicit frame scheduler.
+- Render through the read-only game state interface.
 - UI controllers should call game operations, not modify internal state.
 - Keep gameplay defaults in `src/game/config.ts` and numerical
   tolerances beside their algorithms.

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../harness.js';
-import { KEY, CANVAS_HEIGHT } from '../helpers/fixtures.js';
+import { createGame, createDisplayGame } from '../harness.js';
+import { CANVAS_HEIGHT } from '../helpers/fixtures.js';
 import { near } from '../helpers/assertions.js';
 
-test('new game creates a full field and a loaded ball', async () => {
-  const { game } = await createGame();
+test('new game creates a full field and a loaded ball', () => {
+  const { game } = createGame();
 
   // A fresh game presents a complete level and no accumulated score.
   assert.equal(game.bricks.length, 72);
@@ -17,11 +17,11 @@ test('new game creates a full field and a loaded ball', async () => {
   assert.equal(game.balls.length, 0);
 });
 
-test('launch releases one ball at the configured speed', async () => {
-  const { game } = await createGame();
+test('launch releases one ball at the configured speed', () => {
+  const { game } = createGame();
   const loadedBall = game.paddle.ball;
 
-  game.keyDownCodeHandler(KEY.SPACE); // Launch the ball from the paddle.
+  game.requestLaunch(); // Launch the ball from the paddle.
 
   // The same ball should enter play, moving upward at its configured speed.
   assert.equal(game.paddle.ball, null);
@@ -34,8 +34,8 @@ test('launch releases one ball at the configured speed', async () => {
   assert.equal(game.balls.length, 1);
 });
 
-test('losing a ball consumes a life and reloads', async () => {
-  const { game } = await createGame();
+test('losing a ball consumes a life and reloads', () => {
+  const { game } = createGame();
   const initialLives = game.lives;
 
   // Simulate a missed ball that has already passed the bottom boundary.
@@ -50,10 +50,10 @@ test('losing a ball consumes a life and reloads', async () => {
   assert.ok(game.paddle.ball);
 });
 
-test('win and loss stop scheduler and notify once', async () => {
+test('win and loss stop scheduler and notify once', () => {
   for (const won of [true, false]) {
     const results = [];
-    const { game, frame, callbacks, drawnText } = await createGame({
+    const { game, loop, frame, callbacks, drawnText } = createDisplayGame({
       onEnd: result => results.push(result)
     });
 
@@ -76,7 +76,7 @@ test('win and loss stop scheduler and notify once', async () => {
     assert.ok(drawnText.includes(won ? 'YOU WON!' : 'GAME OVER'));
 
     // Trying to resume a finished game must not restart its animation loop.
-    game.resumeSimulation();
+    loop.resume();
     frame(40);
     assert.equal(callbacks.size, 0);
     assert.deepEqual(results, [won]);
